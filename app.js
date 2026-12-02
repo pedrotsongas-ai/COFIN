@@ -1,6 +1,6 @@
 /* ================= ESTADO E PERSISTÊNCIA ================= */
-const CURRENT_VERSION = '1.7.0';
-const APP_VERSAO = '1.7.0 · r17';
+const CURRENT_VERSION = '1.7.5';
+const APP_VERSAO = '1.7.5 · r18';
 const STORAGE_KEY = 'controle-financeiro-dados';
 
 const SUBCATEGORIAS_PADRAO_MAP = {
@@ -12,12 +12,18 @@ const SUBCATEGORIAS_PADRAO_MAP = {
   'Lazer': ['Passeios & Eventos', 'Viagens & Hospedagem', 'Jogos & Hobbies'],
   'Assinaturas': ['Streaming (Vídeo/Música)', 'Software & Nuvem', 'Clubes & Assinaturas'],
   'Impostos': ['Impostos & Tributos', 'Taxas & Órgãos Públicos'],
+  'Tarifas e Juros': ['Juros & Multas de Atraso', 'Tarifas Bancárias & Anuidade', 'IOF & Encargos'],
   'Outros': [],
   'Salário': ['Salário Mensal', '13º & Férias', 'Bônus / PLR'],
   'Freelance': ['Projetos', 'Consultoria'],
   'Investimentos': ['Dividendos / FIIs', 'Rendimentos Renda Fixa'],
   'Renda Extra': ['Cashback & Estornos', 'Vendas & Reembolsos']
 };
+
+const TITULARES_CONTAS_PADRAO = [
+  'Pedro Matos Tsongas De Miranda',
+  'Amanda Duarte Pereira'
+];
 
 let STATE = {
   lancamentos: [],
@@ -30,6 +36,7 @@ let STATE = {
     {nome:'Lazer',tipo:'despesa',subcategorias:['Passeios & Eventos','Viagens & Hospedagem','Jogos & Hobbies']},
     {nome:'Assinaturas',tipo:'despesa',subcategorias:['Streaming (Vídeo/Música)','Software & Nuvem','Clubes & Assinaturas']},
     {nome:'Impostos',tipo:'despesa',subcategorias:['Impostos & Tributos','Taxas & Órgãos Públicos']},
+    {nome:'Tarifas e Juros',tipo:'despesa',subcategorias:['Juros & Multas de Atraso','Tarifas Bancárias & Anuidade','IOF & Encargos']},
     {nome:'Outros',tipo:'despesa',subcategorias:[]},
     {nome:'Salário',tipo:'receita',subcategorias:['Salário Mensal','13º & Férias','Bônus / PLR']},
     {nome:'Freelance',tipo:'receita',subcategorias:['Projetos','Consultoria']},
@@ -37,6 +44,7 @@ let STATE = {
     {nome:'Renda Extra',tipo:'receita',subcategorias:['Cashback & Estornos','Vendas & Reembolsos']},
     {nome:'Outros',tipo:'receita',subcategorias:[]}
   ],
+  titularesContas: [...TITULARES_CONTAS_PADRAO],
   contas: [{nome:'Conta principal', tipo:'conta'}],
   cartoes: [],              // Gestão Inteligente: { id, nome, limiteTotal, diaFechamento, diaVencimento, cor }
   historicoPatrimonio: [],  // Máquina do Tempo: { id, mesAno, saldoLivre, totalCofres, dividasCartao, patrimonioLiquido, dataRegistro }
@@ -53,6 +61,7 @@ let STATE = {
   lixeira: [],              // lançamentos excluídos (recuperáveis por 30 dias)
   excluidosPendentes: [],   // IDs apagados aqui que a planilha ainda pode ter (evita ressuscitar na sincronização)
   recorrentesIgnorados: [], // 'idRecorrência|AAAA-MM' apagados de propósito (a recorrência não recria)
+  layoutDashboard: null,    // Customização do Dashboard: { ordem: string[], ocultos: string[] }
   config: { lastSync: null, oneDriveLink: null, ultimoMesFechado: null, modoViagem: { ativo: false, nome: '', hashtag: '' }, pastaBackup: null, ultimoBackupSilencioso: null, lastSeenVersion: null }
 };
 let importRowsRaw = [];
@@ -60,11 +69,93 @@ let importHeaders = [];
 
 function normalizarHierarquiaCategorias() {
   if (!Array.isArray(STATE.categorias)) STATE.categorias = [];
+  const porChave = new Map();
+  const dedup = [];
+
   STATE.categorias.forEach(c => {
+    if (!c || !c.nome) return;
     if (!Array.isArray(c.subcategorias)) {
       c.subcategorias = SUBCATEGORIAS_PADRAO_MAP[c.nome] ? [...SUBCATEGORIAS_PADRAO_MAP[c.nome]] : [];
     }
+    const tipoNorm = c.tipo === 'receita' ? 'receita' : 'despesa';
+    const nomeNorm = normalizarTextoSemAcento(c.nome);
+    const chave = `${tipoNorm}::${nomeNorm}`;
+
+    // Mantém intactas categorias homônimas de tipos distintos (ex.: "Outros" despesa vs "Outros" receita),
+    // mas remove duplicidades reais idênticas (mesmo nome e mesmo tipo) preservando subcategorias e orçamento.
+    if (!porChave.has(chave)) {
+      porChave.set(chave, c);
+      dedup.push(c);
+    } else {
+      const existente = porChave.get(chave);
+      const subsSet = new Set((existente.subcategorias || []).map(s => normalizarTextoSemAcento(s)));
+      (c.subcategorias || []).forEach(sub => {
+        const subLimpa = String(sub || '').trim();
+        if (!subLimpa) return;
+        const subNorm = normalizarTextoSemAcento(subLimpa);
+        if (!subsSet.has(subNorm)) {
+          subsSet.add(subNorm);
+          existente.subcategorias.push(subLimpa);
+        }
+      });
+      if (!existente.orcamento && Number(c.orcamento) > 0) existente.orcamento = Number(c.orcamento);
+      if (!existente.cor && c.cor) existente.cor = c.cor;
+      if (!existente.icone && c.icone) existente.icone = c.icone;
+      if (c.atualizadoEm && (!existente.atualizadoEm || String(c.atualizadoEm) > String(existente.atualizadoEm))) {
+        existente.atualizadoEm = c.atualizadoEm;
+      }
+    }
   });
+
+  if (dedup.length !== STATE.categorias.length) {
+    STATE.categorias = dedup;
+  }
+}
+
+function normalizarTitularesContas(listaOpt) {
+  const fonte = listaOpt !== undefined ? listaOpt : STATE.titularesContas;
+  const base = (Array.isArray(fonte) && fonte.length > 0) ? fonte : TITULARES_CONTAS_PADRAO;
+  const vistos = new Set();
+  const limpos = [];
+  base.forEach(nomeRaw => {
+    const limpo = String(nomeRaw || '').replace(/\s+/g, ' ').trim();
+    if (!limpo) return;
+    const chave = normalizarTextoSemAcento(limpo);
+    if (!chave || vistos.has(chave)) return;
+    vistos.add(chave);
+    limpos.push(limpo);
+  });
+  const finalLista = limpos.length > 0 ? limpos : [...TITULARES_CONTAS_PADRAO];
+  if (listaOpt === undefined) {
+    STATE.titularesContas = finalLista;
+  }
+  return finalLista;
+}
+
+function garantirCategoriaTarifasEJuros() {
+  normalizarHierarquiaCategorias();
+  if (!Array.isArray(STATE.categorias)) STATE.categorias = [];
+  const jaExiste = STATE.categorias.some(
+    c => c && (c.tipo || 'despesa') === 'despesa' && normalizarTextoSemAcento(c.nome) === 'tarifas e juros'
+  );
+  if (jaExiste) return false;
+
+  const tombCat = STATE.tombstonesCerebro && STATE.tombstonesCerebro.categorias
+    ? STATE.tombstonesCerebro.categorias['despesa::tarifas e juros']
+    : '';
+  if (tombCat) return false;
+
+  const novaCat = {
+    nome: 'Tarifas e Juros',
+    tipo: 'despesa',
+    subcategorias: [...(SUBCATEGORIAS_PADRAO_MAP['Tarifas e Juros'] || ['Juros & Multas de Atraso', 'Tarifas Bancárias & Anuidade', 'IOF & Encargos'])]
+  };
+  const idxOutrosDesp = STATE.categorias.findIndex(
+    c => c && (c.tipo || 'despesa') === 'despesa' && normalizarTextoSemAcento(c.nome) === 'outros'
+  );
+  if (idxOutrosDesp >= 0) STATE.categorias.splice(idxOutrosDesp, 0, novaCat);
+  else STATE.categorias.push(novaCat);
+  return true;
 }
 
 function extrairMacroESubcategoria(catRaw) {
@@ -228,6 +319,58 @@ function obterTransferenciaId(l) {
   return String(l.transferenciaId || l.transferenciaGrupo || '').trim();
 }
 
+function ehTransferenciaEntreTitulares(l) {
+  if (!l || typeof l !== 'object') return false;
+  if (l.ehOperacaoTecnica === true || l.ehMovimentoCofre === true) return false;
+  if (l.ehCartaoCredito === true || l.meioPagamento === 'cartao') return false;
+  if (String(l.accountType || '').toUpperCase() === 'CREDIT') return false;
+  if (ehLancamentoPagamentoFatura(l) || ehLancamentoCartao(l)) return false;
+
+  const descRaw = String(l.descricaoOriginal || l.descricao || l.memo || '').trim();
+  const descNorm = normalizarTextoSemAcento(descRaw)
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!descNorm) return false;
+
+  const metodoPluggy = String(l.pluggyMeta && l.pluggyMeta.paymentMethod || '').toUpperCase();
+  const ehPixOuTransf = metodoPluggy === 'PIX' || /\b(?:pix|transferencia|transf|ted|doc)\b/i.test(descNorm);
+
+  const titulares = (Array.isArray(STATE.titularesContas) && STATE.titularesContas.length > 0)
+    ? STATE.titularesContas
+    : TITULARES_CONTAS_PADRAO;
+
+  for (let i = 0; i < titulares.length; i += 1) {
+    const titularNorm = normalizarTextoSemAcento(titulares[i])
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!titularNorm) continue;
+    const palavras = titularNorm.split(' ').filter(Boolean);
+    if (palavras.length < 2) continue;
+
+    // Nunca casa sobrenome isolado: exige o nome completo ou ao menos os 3 primeiros nomes em sequência exata
+    const alvos = [titularNorm];
+    if (palavras.length >= 3) {
+      alvos.push(palavras.slice(0, 3).join(' '));
+    }
+
+    for (let j = 0; j < alvos.length; j += 1) {
+      const alvo = alvos[j];
+      if (ehPixOuTransf) {
+        const padrao = ` ${descNorm} `;
+        if (padrao.includes(` ${alvo} `)) {
+          return true;
+        }
+      } else if (descNorm === alvo) {
+        // Sem prefixo (ex.: "AMANDA DUARTE PEREIRA"): exige que a descrição inteira corresponda ao titular
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function isLancamentoTransferencia(l) {
   if (!l || typeof l !== 'object') return false;
   if (l.isTransferencia === true || l.ehTransferencia === true) return true;
@@ -236,6 +379,7 @@ function isLancamentoTransferencia(l) {
   if (tipoNorm === 'transferencia') return true;
   const catNorm = normalizarTextoSemAcento(l.categoria);
   if (catNorm === 'transferencia' || catNorm.startsWith('transferencia ->')) return true;
+  if (ehTransferenciaEntreTitulares(l)) return true;
   return false;
 }
 
@@ -244,13 +388,36 @@ function correspondeFiltroTipoLancamento(l, tipoFiltro) {
   const ehTransf = isLancamentoTransferencia(l);
   if (tipoFiltro === 'transferencia') return ehTransf;
   if (ehTransf) return false;
-  if (ehEstornoCartao(l)) return tipoFiltro === 'despesa';
+  if (ehAbatimentoDespesa(l)) return tipoFiltro === 'despesa';
   return l.tipo === tipoFiltro;
+}
+
+function normalizarTransferenciasEntreTitulares(listaAlvo, simular = false) {
+  const lista = Array.isArray(listaAlvo) ? listaAlvo : (STATE.lancamentos || []);
+  let convertidas = 0;
+  lista.forEach(l => {
+    if (!l || typeof l !== 'object') return;
+    if (ehLancamentoPagamentoFatura(l) || l.ehMovimentoCofre || l.ehOperacaoTecnica) return;
+    if (!ehTransferenciaEntreTitulares(l)) return;
+    const jaMarcada = l.ehTransferencia === true
+      && l.isTransferencia === true
+      && normalizarTextoSemAcento(l.categoria) === 'transferencia';
+    if (!jaMarcada) {
+      l.ehTransferencia = true;
+      l.isTransferencia = true;
+      l.categoria = 'Transferência';
+      if ('tipoRevisao' in l) l.tipoRevisao = 'transferencia';
+      if ('classificacaoOrigem' in l) l.classificacaoOrigem = 'transferencia';
+      if (!simular && 'sincronizado' in l) l.sincronizado = false;
+      convertidas += 1;
+    }
+  });
+  return convertidas;
 }
 
 function normalizarIntegridadeTransferencias() {
   if (!Array.isArray(STATE.lancamentos)) return false;
-  let alterou = false;
+  let alterou = normalizarTransferenciasEntreTitulares(STATE.lancamentos, false) > 0;
   STATE.lancamentos.forEach(l => {
     if (!l || typeof l !== 'object') return;
     if (ehLancamentoPagamentoFatura(l)) return;
@@ -327,6 +494,40 @@ function ehEstornoCartao(l) {
     !isLancamentoTransferencia(l) &&
     !l.ehOperacaoTecnica
   );
+}
+
+function ehDevolucaoPix(l) {
+  if (!l || typeof l !== 'object') return false;
+  if (l.tipo !== 'receita') return false;
+  if (l.ehCartaoCredito === true || l.meioPagamento === 'cartao') return false;
+  if (String(l.accountType || '').toUpperCase() === 'CREDIT') return false;
+  if (ehLancamentoCartao(l) || ehLancamentoPagamentoFatura(l) || isLancamentoTransferencia(l) || l.ehOperacaoTecnica === true || l.ehMovimentoCofre === true) {
+    return false;
+  }
+  const descNorm = normalizarTextoSemAcento(l.descricaoOriginal || l.descricao || l.memo || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!descNorm) return false;
+  return /\b(?:pix\s+enviado\s+devolvido|devolucao\s+de\s+pix|devolucao\s+pix|estorno\s+pix)\b/i.test(descNorm);
+}
+
+function ehEstornoBancario(l) {
+  if (!l || typeof l !== 'object') return false;
+  if (l.tipo !== 'receita') return false;
+  if (l.ehCartaoCredito === true || l.meioPagamento === 'cartao') return false;
+  if (String(l.accountType || '').toUpperCase() === 'CREDIT') return false;
+  if (ehLancamentoCartao(l) || ehLancamentoPagamentoFatura(l) || isLancamentoTransferencia(l) || l.ehOperacaoTecnica === true || l.ehMovimentoCofre === true) {
+    return false;
+  }
+  const descNorm = normalizarTextoSemAcento(l.descricaoOriginal || l.descricao || l.memo || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!descNorm) return false;
+  return /\b(?:estorno\s+(?:de\s+)?juros|credito\s+(?:de\s+)?atraso|estorno\s+(?:de\s+)?tarifa|estorno\s+(?:de\s+)?multa|estorno\s+(?:de\s+)?iof)\b/i.test(descNorm);
+}
+
+function ehAbatimentoDespesa(l) {
+  return ehEstornoCartao(l) || ehDevolucaoPix(l) || ehEstornoBancario(l);
 }
 
 function valorAssinadoFaturaCartao(l) {
@@ -1485,14 +1686,16 @@ function renderWidgetReembolsos() {
   `;
 }
 
-function renderWidgetTop3Categorias() {
+function renderWidgetTop3Categorias(mesRefOpt) {
   const container = document.getElementById('dash-top3-content');
   const totalEl = document.getElementById('dash-top3-total');
   if (!container) return;
 
-  const mesAtual = hojeLocalISO().slice(0, 7);
+  const mesAtual = (typeof mesRefOpt === 'string' && /^\d{4}-\d{2}$/.test(mesRefOpt))
+    ? mesRefOpt
+    : (typeof obterMesReferenciaDashboard === 'function' ? obterMesReferenciaDashboard() : hojeLocalISO().slice(0, 7));
   const despesasDoMes = (STATE.lancamentos || []).filter(l =>
-    (l.tipo === 'despesa' || ehEstornoCartao(l)) &&
+    (l.tipo === 'despesa' || ehAbatimentoDespesa(l)) &&
     !l.ehOperacaoTecnica &&
     !isLancamentoTransferencia(l) &&
     !ehLancamentoPagamentoFatura(l) &&
@@ -1504,7 +1707,7 @@ function renderWidgetTop3Categorias() {
   const porCat = {};
   despesasDoMes.forEach(l => {
     const rawCat = String(l.categoria || 'Sem categoria').trim() || 'Sem categoria';
-    const delta = (ehEstornoCartao(l) ? -1 : 1) * (Number(l.valor) || 0);
+    const delta = (ehAbatimentoDespesa(l) ? -1 : 1) * (Number(l.valor) || 0);
     porCat[rawCat] = Math.round(((porCat[rawCat] || 0) + delta) * 100) / 100;
   });
 
@@ -1555,7 +1758,7 @@ function renderWidgetTop3Categorias() {
 }
 
 /* ================= ANTI-METAS (REDUÇÃO DE HÁBITOS) ================= */
-function renderAntiMetasWidget() {
+function renderAntiMetasWidget(mesRefOpt) {
   const container = document.getElementById('dash-antimetas-content');
   if (!container) return;
 
@@ -1573,16 +1776,18 @@ function renderAntiMetasWidget() {
   const catAlvo = am.categoriaId || 'Alimentação';
   const limite = Number(am.limiteMensal) || 1000;
 
-  const mesAtual = hojeLocalISO().slice(0, 7);
+  const mesAtual = (typeof mesRefOpt === 'string' && /^\d{4}-\d{2}$/.test(mesRefOpt))
+    ? mesRefOpt
+    : (typeof obterMesReferenciaDashboard === 'function' ? obterMesReferenciaDashboard() : hojeLocalISO().slice(0, 7));
   let gastoAtual = 0;
   const lancsMesCat = [];
 
   (STATE.lancamentos || []).forEach(l => {
-    if ((l.tipo !== 'despesa' && !ehEstornoCartao(l)) || l.ehOperacaoTecnica || isLancamentoTransferencia(l) || ehLancamentoPagamentoFatura(l) || l.ehMovimentoCofre) return;
+    if ((l.tipo !== 'despesa' && !ehAbatimentoDespesa(l)) || l.ehOperacaoTecnica || isLancamentoTransferencia(l) || ehLancamentoPagamentoFatura(l) || l.ehMovimentoCofre) return;
     if (mesCompetenciaLancamento(l) !== mesAtual) return;
     const { macro, completo } = extrairMacroESubcategoria(l.categoria);
     if (macro.toLowerCase() === catAlvo.toLowerCase() || completo.toLowerCase() === catAlvo.toLowerCase()) {
-      const val = (ehEstornoCartao(l) ? -1 : 1) * (Number(l.valor) || 0);
+      const val = (ehAbatimentoDespesa(l) ? -1 : 1) * (Number(l.valor) || 0);
       gastoAtual = Math.round((gastoAtual + val) * 100) / 100;
       lancsMesCat.push(l);
     }
@@ -1606,10 +1811,14 @@ function renderAntiMetasWidget() {
 
   const restante = limite - gastoAtual;
 
-  // Ritmo e pacing diário
+  // Ritmo e pacing diário ajustado ao mês de referência selecionado
+  const [anoRefAm, mesRefAm] = mesAtual.split('-').map(Number);
   const hoje = new Date();
-  const ultimoDiaMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
-  const diaAtual = Math.min(hoje.getDate(), ultimoDiaMes);
+  const mesRealAtual = hojeLocalISO().slice(0, 7);
+  const ultimoDiaMes = new Date(anoRefAm, mesRefAm, 0).getDate();
+  const diaAtual = mesAtual === mesRealAtual
+    ? Math.min(hoje.getDate(), ultimoDiaMes)
+    : (mesAtual < mesRealAtual ? ultimoDiaMes : 1);
   const diasRestantes = Math.max(1, ultimoDiaMes - diaAtual + 1);
   const tetoDiarioSeguro = restante > 0 ? (restante / diasRestantes) : 0;
   const gastoMedioDiario = diaAtual > 0 ? (gastoAtual / diaAtual) : 0;
@@ -2026,6 +2235,7 @@ async function carregarDados() {
     // Compatibilidade: contas salvas antes de existir "tipo" viram conta bancária normal
     (STATE.contas || []).forEach(c => { if (!c.tipo) c.tipo = 'conta'; });
     normalizarHierarquiaCategorias();
+    normalizarTitularesContas();
     if (!Array.isArray(STATE.cartoes)) STATE.cartoes = [];
     if (!Array.isArray(STATE.historicoPatrimonio)) STATE.historicoPatrimonio = [];
     if (!Array.isArray(STATE.receitasFixas)) STATE.receitasFixas = [];
@@ -2052,9 +2262,10 @@ async function carregarDados() {
       }
       STATE.config.categoriasAutoCatV2Garantidas = true;
     }
+    if (typeof normalizarTombstonesCerebro === 'function') normalizarTombstonesCerebro();
+    garantirCategoriaTarifasEJuros();
     normalizarRegrasCategoria();
     if (typeof normalizarMemoriaCategorias === 'function') normalizarMemoriaCategorias();
-    if (typeof normalizarTombstonesCerebro === 'function') normalizarTombstonesCerebro();
     if (!STATE.regras) STATE.regras = [];
     if (!Array.isArray(STATE.antiMetas)) STATE.antiMetas = [];
     if (STATE.regras.length === 0) {
@@ -2090,7 +2301,22 @@ async function carregarDados() {
       document.getElementById('sync-webhook-make').value = STATE.config.webhookMake;
     }
     localStorage.removeItem('STATE');
-    definirCorDestaque((STATE.config && STATE.config.accentColor) || '#1A6FE0', false);
+    if (typeof normalizarLayoutDashboard === 'function') normalizarLayoutDashboard();
+    const temaIdInicial = normalizarTemaIdSecuro((STATE.config && STATE.config.temaId) || (() => { try { return localStorage.getItem('cofin-tema-id'); } catch (e) { return null; } })());
+    const modoInicial = obterModoTemaSalvo();
+    const temaObjInicial = obterTemaVisualPorId(temaIdInicial);
+    const modoEfetivoInicial = resolverModoEfetivoTema(modoInicial);
+    const paletaInicial = temaObjInicial[modoEfetivoInicial] || temaObjInicial.dark;
+    document.documentElement.setAttribute('data-theme', modoEfetivoInicial);
+    document.documentElement.setAttribute('data-theme-id', temaObjInicial.id);
+    aplicarVariaveisSuperficieTema(paletaInicial);
+    atualizarIconesTema(paletaInicial.accent, paletaInicial.squirrelBody);
+    inicializarListenerTemaSistema();
+    if (!STATE.config) STATE.config = {};
+    STATE.config.temaId = temaObjInicial.id;
+    STATE.config.temaModo = modoInicial;
+    STATE.config.accentColor = paletaInicial.accent;
+    if (typeof renderBibliotecaTemas === 'function') renderBibliotecaTemas();
     aplicarEstadoSidebar();
     atualizarUIModoViagem();
     document.getElementById('sidebar-status').innerHTML = '<i class="ti ti-device-floppy"></i> <span>Salvo automaticamente no PC</span>';
@@ -2245,6 +2471,12 @@ function nav(page, origemEl) {
   }
   executarTrocaPaginaInterna(page);
 }
+function irParaInicioPelaLogo() {
+  nav('dashboard');
+  if (typeof fecharSidebarMobile === 'function') fecharSidebarMobile();
+  const sb = document.getElementById('sidebar');
+  if (sb && sb.classList) sb.classList.remove('sidebar-compact-open');
+}
 function toggleSidebar() {
   const sheet = document.getElementById('mobile-more-sheet');
   const backdrop = document.getElementById('sidebar-backdrop');
@@ -2272,15 +2504,30 @@ function alternarNavegacaoCompacta() {
 async function toggleSidebarCollapse() {
   if (!STATE.config) STATE.config = {};
   STATE.config.sidebarCollapsed = !STATE.config.sidebarCollapsed;
+  try { localStorage.setItem('cofin-sidebar-collapsed', STATE.config.sidebarCollapsed ? '1' : '0'); } catch (e) {}
   aplicarEstadoSidebar();
   await salvarDados();
 }
 function aplicarEstadoSidebar() {
   const sb = document.getElementById('sidebar');
+  const btn = document.getElementById('btn-sidebar-collapse');
   const icone = document.getElementById('icone-sidebar-collapse');
-  const colapsada = !!(STATE.config && STATE.config.sidebarCollapsed);
+  let colapsada;
+  if (STATE.config && typeof STATE.config.sidebarCollapsed === 'boolean') {
+    colapsada = STATE.config.sidebarCollapsed;
+  } else {
+    try { colapsada = localStorage.getItem('cofin-sidebar-collapsed') === '1'; } catch (e) { colapsada = false; }
+    if (!STATE.config) STATE.config = {};
+    STATE.config.sidebarCollapsed = colapsada;
+  }
   if (sb) sb.classList.toggle('collapsed', colapsada);
   if (icone) icone.className = colapsada ? 'ti ti-chevron-right' : 'ti ti-chevron-left';
+  if (btn) {
+    const rotulo = colapsada ? 'Expandir menu' : 'Recolher menu';
+    btn.title = rotulo;
+    btn.setAttribute('aria-label', rotulo);
+    btn.setAttribute('aria-expanded', colapsada ? 'false' : 'true');
+  }
 }
 function toggleNavSection(idGrupo, btnEl) {
   const grupo = document.getElementById('nav-group-' + idGrupo);
@@ -2919,14 +3166,37 @@ function obterTooltipPremiumChart(callbacksCustomizados = {}) {
   };
 }
 
+function obterModoSistemaPreferido() {
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+  } catch (e) {}
+  return 'dark';
+}
+
+function resolverModoEfetivoTema(modo) {
+  if (modo === 'light' || modo === 'dark') return modo;
+  return obterModoSistemaPreferido();
+}
+
+function obterModoTemaSalvo() {
+  const deState = STATE && STATE.config && STATE.config.temaModo;
+  if (deState === 'light' || deState === 'dark' || deState === 'system') return deState;
+  try {
+    const lsModo = localStorage.getItem('cofin-tema-modo');
+    if (lsModo === 'light' || lsModo === 'dark' || lsModo === 'system') return lsModo;
+    const lsTema = localStorage.getItem('cofin-tema');
+    if (lsTema === 'light' || lsTema === 'dark') return lsTema;
+  } catch (e) {}
+  const attr = document.documentElement && document.documentElement.getAttribute('data-theme');
+  return attr === 'light' ? 'light' : 'dark';
+}
+
 function aplicarTema(tema) {
-  document.documentElement.setAttribute('data-theme', tema);
-  const icone = document.getElementById('icone-tema');
-  if (icone) icone.className = tema === 'dark' ? 'ti ti-sun' : 'ti ti-moon';
-  try { localStorage.setItem('cofin-tema', tema); } catch (e) {}
-  definirCorDestaque((STATE.config && STATE.config.accentColor) || '#1A6FE0', false);
-  renderDashboard();
-  if (document.getElementById('page-relatorios').classList.contains('active')) renderRelatorios();
+  const modoSolicitado = (tema === 'light' || tema === 'dark' || tema === 'system') ? tema : 'dark';
+  const temaId = normalizarTemaIdSecuro(STATE && STATE.config && STATE.config.temaId);
+  aplicarTemaSecuroCompleto(temaId, modoSolicitado, false);
 }
 const ICONES_TEMA = {
   "#1A6FE0": {
@@ -2950,19 +3220,32 @@ const ICONES_TEMA = {
     light: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTEzIiBoZWlnaHQ9IjUxMyIgdmlld0JveD0iMCAwIDUxMyA1MTMiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxwYXRoIGQ9Ik0xNjAuNDc0IDkzLjI4NjlMMTQzLjI1NyAxNDUuNzg1QzE0My4xNTIgMTQ2LjEwNCAxNDIuODkzIDE0Ni4zNSAxNDIuNTY5IDE0Ni40MzhMOTAuOTQ0NSAxNjAuNDNDOTAuMDIwNSAxNjAuNjgxIDg5Ljk0MjcgMTYxLjk2MSA5MC44Mjk1IDE2Mi4zMjJMMTQyLjY3MiAxODMuMzk5QzE0Mi45MzcgMTgzLjUwNyAxNDMuMTQzIDE4My43MjQgMTQzLjIzOCAxODMuOTk0TDE2MC40ODEgMjMzLjA2NEMxNjAuNzk0IDIzMy45NTYgMTYyLjA1NCAyMzMuOTU2IDE2Mi4zNjggMjMzLjA2NEwxNzkuNjIgMTgzLjk2NUMxNzkuNzA5IDE4My43MTEgMTc5Ljg5NiAxODMuNTA1IDE4MC4xMzkgMTgzLjM5MUwyMjUuMTAyIDE2Mi4yOThDMjI1LjkyOCAxNjEuOTExIDIyNS44NDYgMTYwLjcxIDIyNC45NzYgMTYwLjQzOEwxODAuMjUgMTQ2LjQ1MUMxNzkuOTQyIDE0Ni4zNTQgMTc5LjY5OSAxNDYuMTE1IDE3OS41OTkgMTQ1LjgwOEwxNjIuMzc0IDkzLjI4NjlDMTYyLjA3MyA5Mi4zNjkgMTYwLjc3NSA5Mi4zNjkgMTYwLjQ3NCA5My4yODY5WiIgZmlsbD0iIzBGMTcyQSIgc3Ryb2tlPSIjMEYxNzJBIi8+CjxwYXRoIGQ9Ik0yOTIuOTE5IDE3OC44NDJWMTQ3LjI5N0MyOTIuOTE5IDE0Ni43NDUgMjkzLjM2NiAxNDYuMjk3IDI5My45MTkgMTQ2LjI5N0g0MDUuNTk2QzQwNi4xNDggMTQ2LjI5NyA0MDYuNTk2IDE0Ni43NDUgNDA2LjU5NiAxNDcuMjk3VjE3OC44NDJDNDA2LjU5NiAxNzkuMzk0IDQwNi4xNDggMTc5Ljg0MiA0MDUuNTk2IDE3OS44NDJIMjkzLjkxOUMyOTMuMzY2IDE3OS44NDIgMjkyLjkxOSAxNzkuMzk0IDI5Mi45MTkgMTc4Ljg0MloiIGZpbGw9IiMwRjE3MkEiIHN0cm9rZT0iIzBGMTcyQSIvPgo8cGF0aCBkPSJNMjk0LjkyNCA0MDAuMjMzQzI5My44MTkgNDAwLjIzMyAyOTIuOTI0IDM5OS4zMzcgMjkyLjkyNCAzOTguMjMzVjI5MC40MTdDMjkyLjkyNCAyODkuMzEzIDI5My44MTkgMjg4LjQxNyAyOTQuOTI0IDI4OC40MTdINDAwLjkzNEM0MDIuMDM4IDI4OC40MTcgNDAyLjkzNCAyODkuMzEzIDQwMi45MzQgMjkwLjQxN1YzOTguMjMzQzQwMi45MzQgMzk5LjMzNyA0MDIuMDM4IDQwMC4yMzMgNDAwLjkzNCA0MDAuMjMzSDI5NC45MjRaTTMyMC41MDcgMzE5LjYyMkMzMTkuNDAzIDMxOS42MjIgMzE4LjUwNyAzMjAuNTE3IDMxOC41MDcgMzIxLjYyMlYzMzMuMjI0QzMxOC41MDcgMzM0LjMyOCAzMTkuNDAzIDMzNS4yMjQgMzIwLjUwNyAzMzUuMjI0SDM3NS4zNUMzNzYuNDU1IDMzNS4yMjQgMzc3LjM1IDMzNC4zMjggMzc3LjM1IDMzMy4yMjRWMzIxLjYyMkMzNzcuMzUgMzIwLjUxNyAzNzYuNDU1IDMxOS42MjIgMzc1LjM1IDMxOS42MjJIMzIwLjUwN1pNMzIwLjUwNyAzNTAuODI2QzMxOS40MDMgMzUwLjgyNiAzMTguNTA3IDM1MS43MjEgMzE4LjUwNyAzNTIuODI2VjM2NC40MjhDMzE4LjUwNyAzNjUuNTMzIDMxOS40MDMgMzY2LjQyOCAzMjAuNTA3IDM2Ni40MjhIMzc1LjM1QzM3Ni40NTUgMzY2LjQyOCAzNzcuMzUgMzY1LjUzMyAzNzcuMzUgMzY0LjQyOFYzNTIuODI2QzM3Ny4zNSAzNTEuNzIxIDM3Ni40NTUgMzUwLjgyNiAzNzUuMzUgMzUwLjgyNkgzMjAuNTA3WiIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGZpbGw9IiNGNDNGNUUiLz4KPHBhdGggZD0iTTE5NC4wNjYgMzk2LjEzOEwxNjEuNDE5IDM2Mi45NTZMMTA2Ljc1OSAzMDcuMzk5QzEwNi41NjggMzA3LjIwNCAxMDYuNTY4IDMwNi44OTIgMTA2Ljc1OSAzMDYuNjk4TDEyNC4zOTMgMjg4Ljc3NUMxMjQuNTg5IDI4OC41NzYgMTI0LjkxIDI4OC41NzYgMTI1LjEwNiAyODguNzc1TDIxMi40MTIgMzc3LjUxNEMyMTIuNjA0IDM3Ny43MDggMjEyLjYwNCAzNzguMDIxIDIxMi40MTIgMzc4LjIxNUwxOTQuNzc5IDM5Ni4xMzhDMTk0LjU4MyAzOTYuMzM3IDE5NC4yNjIgMzk2LjMzNyAxOTQuMDY2IDM5Ni4xMzhaIiBmaWxsPSJ1cmwoI3BhaW50MF9saW5lYXJfMzQwXzI1MikiIHN0cm9rZT0idXJsKCNwYWludDFfbGluZWFyXzM0MF8yNTIpIi8+CjxwYXRoIGQ9Ik0xMjQuMzg4IDM5Ni4xMzNMMTA2Ljc0NyAzNzguMjAzQzEwNi41NTkgMzc4LjAxMSAxMDYuNTU1IDM3Ny43MDQgMTA2Ljc0IDM3Ny41MDlMMTk0LjA5MiAyODUuMDI0QzE5NC4yNzUgMjg0LjgzMSAxOTQuNTc2IDI4NC44MTQgMTk0Ljc3OSAyODQuOTg2TDIxNi4wMDggMzAyLjk2OEMyMTYuMjMgMzAzLjE1NiAyMTYuMjQ2IDMwMy40OTMgMjE2LjA0MiAzMDMuN0wxMjUuMTAxIDM5Ni4xMzNDMTI0LjkwNSAzOTYuMzMyIDEyNC41ODQgMzk2LjMzMiAxMjQuMzg4IDM5Ni4xMzNaIiBmaWxsPSIjMEYxNzJBIiBzdHJva2U9IiMwRjE3MkEiLz4KPHBhdGggZD0iTTAuNSA0NjMuOTE2VjUyLjgyMTJDMC41IDIyLjkyMzQgMTUuMTI4NyAwLjUgNDguMDQyOSAwLjVINDYxLjNDNDk0LjIxNSAwLjUgNTEyLjUgMTkuMTg2MSA1MTIuNSA1Mi44MjEyVjQ2My45MTZDNTEyLjUgNDk3LjU1MSA0OTQuMjE1IDUxMi41IDQ1Ny42NDMgNTEyLjVINTEuN0MyMi40NDMgNTEyLjUgMC41MDAxMTIgNDkzLjgxNCAwLjUgNDYzLjkxNlpNNDguMDQzIDQ0NS4yM1Y3MS41MDczQzQ4LjA0MjkgNTYuNTU4NCA1MS43MDAxIDUyLjgyMTIgNjYuMzI4NyA1Mi44MjEySDQ0Ni42NzJDNDYxLjMgNTIuODIxMiA0NjQuOTU3IDY0LjAzMjggNDY0Ljk1NyA3My44NjI0VjQ0NS4yM0M0NjQuOTU3IDQ1Ni40NDIgNDU3LjY0MyA0NjMuOTE2IDQ0Ni42NzIgNDYzLjkxNkg2Ni4zMjg3QzU1LjM1NzMgNDYzLjkxNiA0OC4wNDMgNDU2LjQ0MiA0OC4wNDMgNDQ1LjIzWiIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGZpbGw9IiMwRjE3MkEiIHN0cm9rZT0iIzBGMTcyQSIvPgo8ZGVmcz4KPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDBfbGluZWFyXzM0MF8yNTIiIHgxPSIxMTMuNzQ4IiB5MT0iMjk1Ljg2NyIgeDI9IjIwNi45MTUiIHkyPSIzODcuNTMiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iI0ZGNjFGNCIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGNDNGNUUiLz4KPC9saW5lYXJHcmFkaWVudD4KPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDFfbGluZWFyXzM0MF8yNTIiIHgxPSIxMTMuNzQ4IiB5MT0iMjk1Ljg2NyIgeDI9IjIwNi45MTUiIHkyPSIzODcuNTMiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iI0ZGNjFGNCIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGNDNGNUUiLz4KPC9saW5lYXJHcmFkaWVudD4KPC9kZWZzPgo8L3N2Zz4K"
   }
 };
-function atualizarIconesTema(corHex) {
+function construirSquirrelSvgDataUri(bodyColor, acornColor) {
+  const body = String(bodyColor || '#E7EBF3');
+  const acorn = String(acornColor || '#3B82F6');
+  const svg = `<svg width="1635" height="2691" viewBox="0 0 1635 2691" xmlns="http://www.w3.org/2000/svg" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;"><g><path fill="${body}" d="M1205.391,2408.123c-0.055,-5.352 2.408,-4.745 2.354,-10.052c-0.113,-11.057 -2.9,-10.378 -2.572,-11.239c0.653,-1.714 48.401,-46.158 60.245,-97.614c29.876,-129.799 -27.11,-236.109 -114.343,-367.746c-18.32,-27.645 -14.602,-32.072 6.782,-57.477c4.651,-5.525 34.684,-41.204 46.156,-77.582c34.559,-109.581 -44.801,-165.735 -65.565,-259.81c-20.275,-91.861 -27.106,-101.922 -15.226,-135.284c43.693,-122.703 13.392,-205.698 -8.909,-262.053c-14.806,-37.414 -21.683,-57.425 -51.049,-29.908c-56.619,53.056 -82.969,95.302 -104.516,141.722c-18.176,39.158 -45.81,6.949 -122.704,-3.365c-111.636,-14.974 -192.365,15.287 -204.441,18.704c-34.698,9.815 -37.205,-5.109 -54.925,-42.899c-4.628,-9.87 -24.799,-52.887 -82.482,-108.469c-18.685,-18.005 -19.364,-28.728 -41.935,-16.058c-7.227,4.057 -42.769,84.055 -48.267,152.341c-7.223,89.703 17.022,136.476 23.847,162.838c2.478,9.573 6.248,24.134 -18.527,122.209c-22.224,87.976 -53.587,95.05 -68.85,163.641c-28.706,129.001 69.239,171.386 68.169,205.244c-0.57,18.041 -43.86,68.184 -65.02,108.664c-61.691,118.018 -80.233,178.44 -60.247,274.835c19.902,95.987 74.881,97.987 58.681,119.618c-10.918,14.579 -36.573,-10.829 -73.636,-46.087c-16.337,-15.541 -204.779,-169.486 -181.827,-429.507c2.238,-25.359 11.045,-125.12 112.564,-297.648c124.309,-211.258 43.204,-365.814 -36.641,-490.292c-93.315,-145.476 -88.794,-148.062 -96.412,-164.086c-137.643,-289.499 -52.03,-607.106 179.973,-797.671c163.862,-134.594 348.673,-161.481 357.199,-162.824c297.844,-46.906 487.788,80.541 537.336,107.613c17.612,9.623 22.234,6.352 23.377,18.273c2.159,22.525 -11.643,10.661 -55.812,9.574c-176.74,-4.352 -360.134,110.005 -364.188,317.915c-4.215,216.204 198.296,344.208 311.804,419.459c77.985,51.7 193.133,110.258 334.316,240.056c83.168,76.461 144.467,183.825 158.029,211.429c220.198,448.216 -39.549,805.048 -120.573,893.204c-85.272,92.777 -134.009,122.341 -143.22,129.425c-62.128,47.779 -61.801,48.206 -68.131,50.671c-3.36,1.309 -7.456,-1.073 -10.816,0.236Z"/><path fill="${acorn}" d="M807.386,2657.43c-45.017,30.054 -53.013,50.382 -91.599,12.388c-45.666,-44.966 -93.553,-57.141 -126.425,-105.563c-4.44,-6.54 -49.35,-72.696 -35.369,-92.267c6.105,-8.546 77.221,-16.854 68.633,-86.296c-5.055,-40.871 -41.483,-63.123 -47.046,-66.521c-26.586,-16.24 -14.335,-29.76 16.07,-36.974c156.845,-37.213 361.101,6.773 375.242,25.681c0.964,1.288 7.493,10.019 0.407,20.106c-0.304,0.433 -20.016,11.597 -32.985,32.86c-13.511,22.151 -15.316,72.888 24.829,92.23c23.549,11.346 41.06,14.737 16.739,57.9c-45.065,79.978 -67.3,98.063 -168.497,146.456Z"/><path fill="${acorn}" d="M713.574,2038.193c35.252,-3.57 42.047,-0.026 54.606,-33.392c2.726,-7.242 24.429,-64.902 55.193,-79.43c30.537,-14.421 54.755,22.342 55.223,23.485c16.31,39.894 -51.836,47.742 -44.982,83.821c5.314,27.973 37.039,-8.74 152.349,66.845c62.049,40.673 66.331,118.798 51.182,149.176c-22.337,44.791 -52.645,15.806 -106.24,1.914c-223.731,-57.991 -358.84,-1.518 -381.284,2.246c-51.333,8.608 -50.303,-81.311 -22.504,-122.22c51.481,-75.758 182.366,-91.728 186.458,-92.443Z"/><path fill="${body}" d="M567.045,1509.382c4.092,5.331 22.489,19.695 29.575,71.535c13.735,100.482 -90.667,85.046 -106.21,15.568c-16.365,-73.151 29.604,-120.486 70.127,-93.199c2.466,1.66 4.043,4.436 6.509,6.096Z"/><path fill="${body}" d="M820.924,1708.842c5.26,2.693 11.247,3.769 16.507,6.462c20.133,10.306 19.091,42.745 -1.177,58.13c-30.756,23.346 -36.992,19.411 -41.405,40.228c-1.282,6.046 -0.119,22.763 -9.516,32.93c-0.47,0.508 -23.881,19.034 -29.268,-19.726c-5.05,-36.334 -13.982,-32.172 -43.703,-53.549c-23.339,-16.786 -38.419,-73.415 68.711,-69.193c20.033,0.789 19.692,1.796 39.851,4.719Z"/><path fill="${body}" d="M1058.232,1568.164c-0.318,2.728 1.298,45.508 -29.356,71.2c-29.382,24.626 -104.521,16.296 -72.316,-85.42c25.08,-79.21 92.267,-73.087 100.944,0.141c0.553,4.666 0.175,9.412 0.728,14.079Z"/></g></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function atualizarIconesTema(corHex, bodyColorOpt) {
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-  const temaKey = isDark ? 'dark' : 'light';
-  const iconesCor = ICONES_TEMA[corHex] || ICONES_TEMA['#1A6FE0'];
-  const src = (iconesCor && iconesCor[temaKey]) ? iconesCor[temaKey] : (iconesCor ? (iconesCor.dark || iconesCor) : '');
-  if (!src) return;
+  let acornColor = corHex;
+  if (PALETA_ACCENT[corHex]) {
+    const vars = PALETA_ACCENT[corHex][isDark ? 'dark' : 'light'];
+    acornColor = (vars && vars.accent) || corHex;
+  } else if (!/^#[0-9a-f]{3,8}$/i.test(String(corHex || ''))) {
+    const vars = PALETA_ACCENT['#1A6FE0'][isDark ? 'dark' : 'light'];
+    acornColor = (vars && vars.accent) || '#818cf8';
+  }
+  const bodyColor = bodyColorOpt || (isDark ? '#E7EBF3' : '#0e1d32');
+  const src = construirSquirrelSvgDataUri(bodyColor, acornColor);
 
   const fav = document.getElementById('app-favicon') || document.querySelector('link[rel="icon"]');
   if (fav) fav.href = src;
   const brandImg = document.getElementById('brand-logo-img') || document.querySelector('.brand-icon img');
-  if (brandImg) brandImg.src = src;
+  if (brandImg && String(brandImg.tagName || '').toUpperCase() === 'IMG') brandImg.src = src;
   const bloqImg = document.getElementById('bloqueio-logo');
-  if (bloqImg) bloqImg.src = src;
+  if (bloqImg && String(bloqImg.tagName || '').toUpperCase() === 'IMG') bloqImg.src = src;
   try {
     if (ehElectron()) {
       const img = new Image();
@@ -2972,7 +3255,12 @@ function atualizarIconesTema(corHex) {
           canvas.width = 128;
           canvas.height = 128;
           const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, 128, 128);
+          const ratio = 1635 / 2691;
+          const drawH = 120;
+          const drawW = Math.round(drawH * ratio);
+          const dx = Math.round((128 - drawW) / 2);
+          const dy = Math.round((128 - drawH) / 2);
+          ctx.drawImage(img, dx, dy, drawW, drawH);
           const pngUrl = canvas.toDataURL('image/png');
           if (window.electronAPI && typeof window.electronAPI.setWindowIcon === 'function') {
             window.electronAPI.setWindowIcon(pngUrl);
@@ -2991,10 +3279,436 @@ function atualizarIconesTema(corHex) {
 const PALETA_ACCENT = {
   '#1A6FE0': { light: { accent: '#1A6FE0', dark: '#0B3D91', bg: '#EFF6FF', glow: 'rgba(26,111,224,.12)', text: '#0B3D91' }, dark: { accent: '#3B82F6', dark: '#1D4ED8', bg: 'rgba(59,130,246,.14)', glow: 'rgba(59,130,246,.22)', text: '#8FBBFA' } },
   '#8B5CF6': { light: { accent: '#8B5CF6', dark: '#6D28D9', bg: '#F5F3FF', glow: 'rgba(139,92,246,.14)', text: '#5B21B6' }, dark: { accent: '#A78BFA', dark: '#7C3AED', bg: 'rgba(167,139,250,.15)', glow: 'rgba(167,139,250,.22)', text: '#DDD6FE' } },
+  '#6366F1': { light: { accent: '#4F46E5', dark: '#3730A3', bg: '#EEF2FF', glow: 'rgba(79,70,229,.14)', text: '#3730A3' }, dark: { accent: '#818CF8', dark: '#4F46E5', bg: 'rgba(129,140,248,.15)', glow: 'rgba(129,140,248,.22)', text: '#C7D2FE' } },
   '#10B981': { light: { accent: '#10B981', dark: '#047857', bg: '#ECFDF5', glow: 'rgba(16,185,129,.14)', text: '#065F46' }, dark: { accent: '#34D399', dark: '#059669', bg: 'rgba(52,211,153,.15)', glow: 'rgba(52,211,153,.22)', text: '#A7F3D0' } },
+  '#14B8A6': { light: { accent: '#0D9488', dark: '#115E59', bg: '#F0FDFA', glow: 'rgba(13,148,136,.14)', text: '#115E59' }, dark: { accent: '#2DD4BF', dark: '#0D9488', bg: 'rgba(45,212,191,.15)', glow: 'rgba(45,212,191,.22)', text: '#99F6E4' } },
+  '#0EA5E9': { light: { accent: '#0EA5E9', dark: '#0369A1', bg: '#F0F9FF', glow: 'rgba(14,165,233,.14)', text: '#075985' }, dark: { accent: '#38BDF8', dark: '#0284C7', bg: 'rgba(56,189,248,.15)', glow: 'rgba(56,189,248,.22)', text: '#BAE6FD' } },
+  '#D97706': { light: { accent: '#D97706', dark: '#92400E', bg: '#FFFBEB', glow: 'rgba(217,119,6,.14)', text: '#92400E' }, dark: { accent: '#FBBF24', dark: '#D97706', bg: 'rgba(251,191,36,.15)', glow: 'rgba(251,191,36,.22)', text: '#FDE68A' } },
   '#F97316': { light: { accent: '#F97316', dark: '#C2410C', bg: '#FFF7ED', glow: 'rgba(249,115,22,.14)', text: '#9A3412' }, dark: { accent: '#FB923C', dark: '#EA580C', bg: 'rgba(251,146,60,.15)', glow: 'rgba(251,146,60,.22)', text: '#FED7AA' } },
   '#F43F5E': { light: { accent: '#F43F5E', dark: '#BE123C', bg: '#FFF1F2', glow: 'rgba(244,63,94,.14)', text: '#9F1239' }, dark: { accent: '#FB7185', dark: '#E11D48', bg: 'rgba(251,113,133,.15)', glow: 'rgba(251,113,133,.22)', text: '#FECDD3' } }
 };
+
+const TEMAS_COFIN = [
+  {
+    id: 'cofin',
+    nome: 'COFIN',
+    subtitulo: 'Grafite-índigo padrão',
+    dark: {
+      bg: '#0d0e14', surface: '#14151f', surfaceRgb: '20, 21, 31', surface2: '#1c1e2b',
+      border: '#232536', border2: '#2f3247',
+      text: '#e7ebf3', text2: '#b7c0d1', text3: '#8994a8', text4: '#5e6980',
+      accent: '#818cf8', accentDark: '#6366f1', accentBg: 'rgba(129,140,248,.15)', accentGlow: 'rgba(129,140,248,.22)', accentText: '#c7d2fe', accentFg: '#0d0e14',
+      squirrelBody: '#e7ebf3'
+    },
+    light: {
+      bg: '#f8f9fc', surface: '#ffffff', surfaceRgb: '255, 255, 255', surface2: '#f1f3f9',
+      border: '#e5e7f0', border2: '#d4d8e6',
+      text: '#0f172a', text2: '#334155', text3: '#64748b', text4: '#94a3b8',
+      accent: '#6366f1', accentDark: '#4f46e5', accentBg: '#eef2ff', accentGlow: 'rgba(99,102,241,.14)', accentText: '#4338ca', accentFg: '#ffffff',
+      squirrelBody: '#0e1d32'
+    }
+  },
+  {
+    id: 'oceano',
+    nome: 'Oceano',
+    subtitulo: 'Azul-petróleo e ciano',
+    dark: {
+      bg: '#08141a', surface: '#0e1e26', surfaceRgb: '14, 30, 38', surface2: '#142a35',
+      border: '#19323d', border2: '#234554',
+      text: '#e6f4f8', text2: '#b2cfd9', text3: '#7da4b2', text4: '#527785',
+      accent: '#22d3ee', accentDark: '#06b6d4', accentBg: 'rgba(34,211,238,.14)', accentGlow: 'rgba(34,211,238,.22)', accentText: '#a5f3fc', accentFg: '#062026',
+      squirrelBody: '#e6f4f8'
+    },
+    light: {
+      bg: '#f3fafc', surface: '#ffffff', surfaceRgb: '255, 255, 255', surface2: '#e8f5f8',
+      border: '#d7ebf0', border2: '#bddce4',
+      text: '#0c222b', text2: '#2c4a56', text3: '#577886', text4: '#84a2ae',
+      accent: '#0891b2', accentDark: '#0e7490', accentBg: '#ecfeff', accentGlow: 'rgba(8,145,178,.14)', accentText: '#155e75', accentFg: '#ffffff',
+      squirrelBody: '#0c222b'
+    }
+  },
+  {
+    id: 'floresta',
+    nome: 'Floresta',
+    subtitulo: 'Verde profundo e esmeralda',
+    dark: {
+      bg: '#09140e', surface: '#102017', surfaceRgb: '16, 32, 23', surface2: '#162c20',
+      border: '#1c3527', border2: '#264835',
+      text: '#e7f6ec', text2: '#b5d4c0', text3: '#7ea88e', text4: '#537a62',
+      accent: '#4ade80', accentDark: '#22c55e', accentBg: 'rgba(74,222,128,.14)', accentGlow: 'rgba(74,222,128,.22)', accentText: '#bbf7d0', accentFg: '#052010',
+      squirrelBody: '#e7f6ec'
+    },
+    light: {
+      bg: '#f4fbf6', surface: '#ffffff', surfaceRgb: '255, 255, 255', surface2: '#e9f6ed',
+      border: '#d6ecdc', border2: '#bcdfc6',
+      text: '#0d2316', text2: '#2d4c39', text3: '#567a64', text4: '#83a390',
+      accent: '#16a34a', accentDark: '#15803d', accentBg: '#f0fdf4', accentGlow: 'rgba(22,163,74,.14)', accentText: '#166534', accentFg: '#ffffff',
+      squirrelBody: '#0d2316'
+    }
+  },
+  {
+    id: 'por-do-sol',
+    nome: 'Pôr do sol',
+    subtitulo: 'Âmbar escuro e laranja quente',
+    dark: {
+      bg: '#160f0b', surface: '#211711', surfaceRgb: '33, 23, 17', surface2: '#2c1f17',
+      border: '#36251b', border2: '#493326',
+      text: '#f7ede7', text2: '#d6bfb1', text3: '#a88c7b', text4: '#7a6152',
+      accent: '#fb923c', accentDark: '#f97316', accentBg: 'rgba(251,146,60,.15)', accentGlow: 'rgba(251,146,60,.22)', accentText: '#fed7aa', accentFg: '#1f0e04',
+      squirrelBody: '#f7ede7'
+    },
+    light: {
+      bg: '#fdf8f4', surface: '#ffffff', surfaceRgb: '255, 255, 255', surface2: '#f8eee6',
+      border: '#efe0d4', border2: '#e1cbb9',
+      text: '#26160c', text2: '#543726', text3: '#83624f', text4: '#ab8e7c',
+      accent: '#ea580c', accentDark: '#c2410c', accentBg: '#fff7ed', accentGlow: 'rgba(234,88,12,.14)', accentText: '#9a3412', accentFg: '#ffffff',
+      squirrelBody: '#26160c'
+    }
+  },
+  {
+    id: 'grafite',
+    nome: 'Grafite',
+    subtitulo: 'Carvão neutro monocromático',
+    dark: {
+      bg: '#0f0f10', surface: '#18181b', surfaceRgb: '24, 24, 27', surface2: '#222226',
+      border: '#27272a', border2: '#36363b',
+      text: '#f4f4f5', text2: '#c4c4ca', text3: '#8e8e96', text4: '#63636b',
+      accent: '#f4f4f5', accentDark: '#d4d4d8', accentBg: 'rgba(244,244,245,.12)', accentGlow: 'rgba(244,244,245,.18)', accentText: '#ffffff', accentFg: '#09090b',
+      squirrelBody: '#f4f4f5'
+    },
+    light: {
+      bg: '#f7f7f8', surface: '#ffffff', surfaceRgb: '255, 255, 255', surface2: '#efefef',
+      border: '#e4e4e7', border2: '#d1d1d6',
+      text: '#09090b', text2: '#3f3f46', text3: '#71717a', text4: '#a1a1aa',
+      accent: '#18181b', accentDark: '#27272a', accentBg: 'rgba(24,24,27,.08)', accentGlow: 'rgba(24,24,27,.14)', accentText: '#18181b', accentFg: '#ffffff',
+      squirrelBody: '#18181b'
+    }
+  },
+  {
+    id: 'meia-noite',
+    nome: 'Meia-noite',
+    subtitulo: 'Azul-noite e azul royal',
+    dark: {
+      bg: '#09101d', surface: '#101a2d', surfaceRgb: '16, 26, 45', surface2: '#17253e',
+      border: '#1e2d4a', border2: '#2a3f66',
+      text: '#e8effc', text2: '#b5c6e3', text3: '#8299be', text4: '#586f94',
+      accent: '#60a5fa', accentDark: '#3b82f6', accentBg: 'rgba(96,165,250,.15)', accentGlow: 'rgba(96,165,250,.22)', accentText: '#bfdbfe', accentFg: '#081426',
+      squirrelBody: '#e8effc'
+    },
+    light: {
+      bg: '#f4f8ff', surface: '#ffffff', surfaceRgb: '255, 255, 255', surface2: '#eaf1ff',
+      border: '#d8e5fb', border2: '#bed3f6',
+      text: '#0c1a33', text2: '#2c4166', text3: '#586f94', text4: '#879bbd',
+      accent: '#2563eb', accentDark: '#1d4ed8', accentBg: '#eff6ff', accentGlow: 'rgba(37,99,235,.14)', accentText: '#1e40af', accentFg: '#ffffff',
+      squirrelBody: '#0c1a33'
+    }
+  },
+  {
+    id: 'terminal',
+    nome: 'Terminal',
+    subtitulo: 'Console escuro esverdeado',
+    dark: {
+      bg: '#071009', surface: '#0c190f', surfaceRgb: '12, 25, 15', surface2: '#122416',
+      border: '#17331e', border2: '#214a2b',
+      text: '#d1fae5', text2: '#86efac', text3: '#4ade80', text4: '#2d7a47',
+      accent: '#22c55e', accentDark: '#16a34a', accentBg: 'rgba(34,197,94,.16)', accentGlow: 'rgba(34,197,94,.24)', accentText: '#86efac', accentFg: '#041a0b',
+      squirrelBody: '#d1fae5'
+    },
+    light: {
+      bg: '#f2fbf4', surface: '#ffffff', surfaceRgb: '255, 255, 255', surface2: '#e5f6ea',
+      border: '#cdecd6', border2: '#abdcb9',
+      text: '#062111', text2: '#164e2b', text3: '#397550', text4: '#6a9c7c',
+      accent: '#15803d', accentDark: '#166534', accentBg: '#dcfce7', accentGlow: 'rgba(21,128,61,.14)', accentText: '#14532d', accentFg: '#ffffff',
+      squirrelBody: '#062111'
+    }
+  },
+  {
+    id: 'nebulosa',
+    nome: 'Nebulosa',
+    subtitulo: 'Roxo profundo e lilás',
+    dark: {
+      bg: '#120b1d', surface: '#1b112b', surfaceRgb: '27, 17, 43', surface2: '#25173b',
+      border: '#2e1e47', border2: '#412b63',
+      text: '#f2ebfd', text2: '#cbbce3', text3: '#9b84be', text4: '#6d5891',
+      accent: '#c084fc', accentDark: '#a855f7', accentBg: 'rgba(192,132,252,.15)', accentGlow: 'rgba(192,132,252,.22)', accentText: '#e9d5ff', accentFg: '#170a24',
+      squirrelBody: '#f2ebfd'
+    },
+    light: {
+      bg: '#faf6ff', surface: '#ffffff', surfaceRgb: '255, 255, 255', surface2: '#f3ebff',
+      border: '#e6d7fb', border2: '#d4bbf6',
+      text: '#1c0f30', text2: '#472e6b', text3: '#755b99', text4: '#a089bf',
+      accent: '#9333ea', accentDark: '#7e22ce', accentBg: '#f3e8ff', accentGlow: 'rgba(147,51,234,.14)', accentText: '#6b21a8', accentFg: '#ffffff',
+      squirrelBody: '#1c0f30'
+    }
+  },
+  {
+    id: 'alto-contraste',
+    nome: 'Alto contraste',
+    subtitulo: 'Máxima nitidez e legibilidade',
+    dark: {
+      bg: '#000000', surface: '#0a0a0a', surfaceRgb: '10, 10, 10', surface2: '#171717',
+      border: '#a1a1aa', border2: '#e4e4e7',
+      text: '#ffffff', text2: '#f4f4f5', text3: '#d4d4d8', text4: '#a1a1aa',
+      accent: '#7dd3fc', accentDark: '#38bdf8', accentBg: 'rgba(125,211,252,.20)', accentGlow: 'rgba(125,211,252,.28)', accentText: '#e0f2fe', accentFg: '#000000',
+      squirrelBody: '#ffffff'
+    },
+    light: {
+      bg: '#ffffff', surface: '#ffffff', surfaceRgb: '255, 255, 255', surface2: '#f4f4f5',
+      border: '#18181b', border2: '#000000',
+      text: '#000000', text2: '#18181b', text3: '#27272a', text4: '#3f3f46',
+      accent: '#0369a1', accentDark: '#075985', accentBg: '#e0f2fe', accentGlow: 'rgba(3,105,161,.18)', accentText: '#0c4a6e', accentFg: '#ffffff',
+      squirrelBody: '#000000'
+    }
+  }
+];
+
+let _sistemaTemaMediaBound = false;
+
+function normalizarTemaIdSecuro(temaIdBruto) {
+  const id = String(temaIdBruto || '').trim();
+  if (TEMAS_COFIN.some(t => t.id === id)) return id;
+  // Migração segura de IDs legados salvos em versões anteriores
+  const mapaLegado = {
+    'cofin-dark': 'cofin',
+    'cofin-light': 'cofin',
+    'esmeralda-dark': 'floresta',
+    'esmeralda-light': 'floresta',
+    'petroleo-dark': 'oceano',
+    'gelo-light': 'oceano',
+    'obsidiana-dark': 'grafite',
+    'indigo-dark': 'meia-noite',
+    'ametista-dark': 'nebulosa',
+    'lavanda-light': 'nebulosa',
+    'ambar-dark': 'por-do-sol',
+    'areia-light': 'por-do-sol'
+  };
+  return mapaLegado[id] || 'cofin';
+}
+
+function obterTemaVisualPorId(temaId) {
+  const canon = normalizarTemaIdSecuro(temaId);
+  return TEMAS_COFIN.find(t => t.id === canon) || TEMAS_COFIN[0];
+}
+
+function obterTemaVisualAtivo() {
+  const idSalvo = (STATE.config && STATE.config.temaId) || (() => {
+    try { return localStorage.getItem('cofin-tema-id'); } catch (e) { return null; }
+  })();
+  return obterTemaVisualPorId(idSalvo);
+}
+
+function calcularCorContrasteHex(corHex) {
+  const limpa = String(corHex || '').trim().replace(/^#/, '');
+  let r = 0, g = 0, b = 0;
+  if (limpa.length === 3) {
+    r = parseInt(limpa[0] + limpa[0], 16);
+    g = parseInt(limpa[1] + limpa[1], 16);
+    b = parseInt(limpa[2] + limpa[2], 16);
+  } else if (limpa.length >= 6) {
+    r = parseInt(limpa.slice(0, 2), 16);
+    g = parseInt(limpa.slice(2, 4), 16);
+    b = parseInt(limpa.slice(4, 6), 16);
+  } else {
+    return '#ffffff';
+  }
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return '#ffffff';
+  const lin = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return lum > 0.36 ? '#09090b' : '#ffffff';
+}
+
+function aplicarVariaveisSuperficieTema(paleta) {
+  if (!paleta || !document.documentElement || !document.documentElement.style) return;
+  const root = document.documentElement.style;
+  root.setProperty('--bg', paleta.bg);
+  root.setProperty('--surface', paleta.surface);
+  root.setProperty('--surface-rgb', paleta.surfaceRgb);
+  root.setProperty('--surface2', paleta.surface2);
+  root.setProperty('--border', paleta.border);
+  root.setProperty('--border2', paleta.border2);
+  root.setProperty('--text', paleta.text);
+  root.setProperty('--text2', paleta.text2);
+  root.setProperty('--text3', paleta.text3);
+  root.setProperty('--text4', paleta.text4);
+  root.setProperty('--accent', paleta.accent);
+  root.setProperty('--accent-dark', paleta.accentDark);
+  root.setProperty('--accent-bg', paleta.accentBg);
+  root.setProperty('--accent-glow', paleta.accentGlow);
+  root.setProperty('--accent-text', paleta.accentText);
+  root.setProperty('--accent-fg', paleta.accentFg || calcularCorContrasteHex(paleta.accent));
+  root.setProperty('--squirrel-acorn-color', paleta.accent);
+  root.setProperty('--squirrel-body-color', paleta.squirrelBody || '#e7ebf3');
+}
+
+function inicializarListenerTemaSistema() {
+  if (_sistemaTemaMediaBound) return;
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(prefers-color-scheme: dark)');
+      const aoMudarSistema = () => {
+        if (obterModoTemaSalvo() === 'system') {
+          aplicarTemaSecuroCompleto(obterTemaVisualAtivo().id, 'system', false);
+        }
+      };
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', aoMudarSistema);
+        _sistemaTemaMediaBound = true;
+      } else if (typeof mql.addListener === 'function') {
+        mql.addListener(aoMudarSistema);
+        _sistemaTemaMediaBound = true;
+      }
+    }
+  } catch (e) {}
+}
+
+async function aplicarTemaSecuroCompleto(temaId, modoPreferido, salvar = true) {
+  inicializarListenerTemaSistema();
+  const temaObj = obterTemaVisualPorId(temaId);
+  const modoNorm = (modoPreferido === 'light' || modoPreferido === 'dark' || modoPreferido === 'system')
+    ? modoPreferido
+    : obterModoTemaSalvo();
+  const modoEfetivo = resolverModoEfetivoTema(modoNorm);
+  const paleta = temaObj[modoEfetivo] || temaObj.dark;
+
+  document.documentElement.setAttribute('data-theme', modoEfetivo);
+  document.documentElement.setAttribute('data-theme-id', temaObj.id);
+  aplicarVariaveisSuperficieTema(paleta);
+  atualizarIconesTema(paleta.accent, paleta.squirrelBody);
+
+  const icone = document.getElementById('icone-tema');
+  if (icone) icone.className = modoEfetivo === 'dark' ? 'ti ti-sun' : 'ti ti-moon';
+
+  if (!STATE.config) STATE.config = {};
+  STATE.config.temaId = temaObj.id;
+  STATE.config.temaModo = modoNorm;
+  STATE.config.accentColor = paleta.accent;
+
+  try {
+    localStorage.setItem('cofin-tema', modoEfetivo);
+    localStorage.setItem('cofin-tema-modo', modoNorm);
+    localStorage.setItem('cofin-tema-id', temaObj.id);
+  } catch (e) {}
+
+  renderBibliotecaTemas();
+  if (salvar) {
+    await salvarDados();
+  }
+  renderDashboard();
+  const pageRel = document.getElementById('page-relatorios');
+  if (pageRel && pageRel.classList && pageRel.classList.contains('active')) renderRelatorios();
+}
+
+async function selecionarTemaVisual(temaId, salvar = true) {
+  const modoAtual = obterModoTemaSalvo();
+  await aplicarTemaSecuroCompleto(temaId, modoAtual, salvar);
+}
+
+async function selecionarModoTema(modo, salvar = true) {
+  const modoNorm = (modo === 'light' || modo === 'dark' || modo === 'system') ? modo : 'system';
+  const temaAtivo = obterTemaVisualAtivo();
+  await aplicarTemaSecuroCompleto(temaAtivo.id, modoNorm, salvar);
+}
+
+function renderCardTemaHTML(t, ativo, modoEfetivo) {
+  const pal = t[modoEfetivo] || t.dark;
+  const ehAtivo = Boolean(ativo && ativo.id === t.id);
+  const barMuted = modoEfetivo === 'dark' ? 'rgba(255,255,255,.16)' : 'rgba(15,23,42,.14)';
+  const barSoft = modoEfetivo === 'dark' ? 'rgba(255,255,255,.09)' : 'rgba(15,23,42,.08)';
+  return `
+    <button type="button" class="theme-card securo-theme-card${ehAtivo ? ' active' : ''}" data-tema-id="${escHtml(t.id)}" onclick="selecionarTemaVisual('${escHtml(t.id)}', true)" aria-pressed="${ehAtivo ? 'true' : 'false'}" style="--card-accent:${pal.accent}">
+      <div class="securo-theme-thumb" style="background:${pal.bg};border-color:${pal.border}">
+        <div class="securo-thumb-sidebar" style="background:${pal.surface};border-color:${pal.border}">
+          <span class="securo-thumb-dot" style="background:${pal.accent}"></span>
+          <span class="securo-thumb-nav active" style="background:${pal.accent}"></span>
+          <span class="securo-thumb-nav" style="background:${barMuted}"></span>
+          <span class="securo-thumb-nav" style="background:${barSoft}"></span>
+        </div>
+        <div class="securo-thumb-canvas">
+          <div class="securo-thumb-lines">
+            <span class="securo-thumb-line-lg" style="background:${pal.text}"></span>
+            <span class="securo-thumb-line-sm" style="background:${pal.text3}"></span>
+          </div>
+          <div class="securo-thumb-bottom">
+            <span class="securo-thumb-pill" style="background:${pal.accent}"></span>
+            <div class="securo-thumb-bars" aria-hidden="true">
+              <span style="height:38%;background:${pal.accent};opacity:.45"></span>
+              <span style="height:58%;background:${pal.accent};opacity:.65"></span>
+              <span style="height:78%;background:${pal.accent};opacity:.85"></span>
+              <span style="height:100%;background:${pal.accent}"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="securo-theme-footer">
+        <span class="securo-theme-name">${escHtml(t.nome)}</span>
+        <span class="securo-theme-check" aria-hidden="true">${ehAtivo ? '<i class="ti ti-check"></i>' : ''}</span>
+      </div>
+    </button>`;
+}
+
+function renderResumoTemaConfig() {
+  const resumoEl = document.getElementById('config-tema-resumo');
+  if (!resumoEl) return;
+  const ativo = obterTemaVisualAtivo();
+  const modoSalvo = obterModoTemaSalvo();
+  const modoEfetivo = resolverModoEfetivoTema(modoSalvo);
+  const pal = ativo[modoEfetivo] || ativo.dark;
+  const modoLabel = modoSalvo === 'system'
+    ? `Sistema (${modoEfetivo === 'dark' ? 'Escuro' : 'Claro'})`
+    : (modoEfetivo === 'dark' ? 'Escuro' : 'Claro');
+  const modoIcon = modoSalvo === 'system' ? 'ti-device-desktop' : (modoEfetivo === 'dark' ? 'ti-moon' : 'ti-sun');
+
+  resumoEl.innerHTML = `
+    <div class="config-tema-resumo-left">
+      <div class="config-tema-swatch-stack" aria-hidden="true">
+        <span style="background:${pal.bg};border-color:${pal.border2}"></span>
+        <span style="background:${pal.surface};border-color:${pal.border2}"></span>
+        <span style="background:${pal.accent};border-color:${pal.accent}"></span>
+      </div>
+      <div class="config-tema-resumo-info">
+        <div class="config-tema-resumo-nome">${escHtml(ativo.nome)}</div>
+        <div class="config-tema-resumo-sub">${escHtml(ativo.subtitulo)}</div>
+      </div>
+    </div>
+    <div class="config-tema-resumo-right">
+      <span class="badge badge-cat"><i class="ti ${modoIcon}"></i> ${modoLabel}</span>
+      <i class="ti ti-chevron-right" style="color:var(--text3)"></i>
+    </div>`;
+}
+
+function renderModalTemas() {
+  const gridModal = document.getElementById('modal-temas-grid');
+  if (!gridModal) return;
+  const ativo = obterTemaVisualAtivo();
+  const modoSalvo = obterModoTemaSalvo();
+  const modoEfetivo = resolverModoEfetivoTema(modoSalvo);
+
+  ['light', 'dark', 'system'].forEach(m => {
+    const tab = document.getElementById(`modal-tema-mode-${m}`);
+    if (tab) {
+      const sel = modoSalvo === m;
+      tab.classList.toggle('active', sel);
+      tab.setAttribute('aria-pressed', sel ? 'true' : 'false');
+    }
+  });
+
+  gridModal.innerHTML = TEMAS_COFIN.map(t => renderCardTemaHTML(t, ativo, modoEfetivo)).join('');
+}
+
+function abrirModalTemas() {
+  inicializarListenerTemaSistema();
+  renderModalTemas();
+  abrirModal('modal-temas');
+}
+
+function renderBibliotecaTemas() {
+  renderResumoTemaConfig();
+  renderModalTemas();
+}
+
 async function definirCorDestaque(corHex, salvar) {
   const chave = PALETA_ACCENT[corHex] ? corHex : '#1A6FE0';
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -3005,6 +3719,9 @@ async function definirCorDestaque(corHex, salvar) {
   root.setProperty('--accent-bg', vars.bg);
   root.setProperty('--accent-glow', vars.glow);
   root.setProperty('--accent-text', vars.text);
+  root.setProperty('--accent-fg', calcularCorContrasteHex(vars.accent));
+  root.setProperty('--squirrel-acorn-color', vars.accent);
+  root.setProperty('--squirrel-body-color', isDark ? '#E7EBF3' : '#0e1d32');
   document.querySelectorAll('.accent-swatch').forEach(btn => {
     const ativo = btn.getAttribute('data-accent') === chave;
     btn.classList.toggle('active', ativo);
@@ -3013,15 +3730,17 @@ async function definirCorDestaque(corHex, salvar) {
   atualizarIconesTema(chave);
   if (!STATE.config) STATE.config = {};
   STATE.config.accentColor = chave;
+  renderBibliotecaTemas();
   if (salvar) {
     await salvarDados();
     renderDashboard();
-    if (document.getElementById('page-relatorios').classList.contains('active')) renderRelatorios();
+    const pageRel = document.getElementById('page-relatorios');
+    if (pageRel && pageRel.classList && pageRel.classList.contains('active')) renderRelatorios();
   }
 }
 function alternarTema() {
-  const atual = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-  aplicarTema(atual === 'dark' ? 'light' : 'dark');
+  const atualEfetivo = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  selecionarModoTema(atualEfetivo === 'dark' ? 'light' : 'dark', true);
 }
 function sincronizarIconeTema() {
   const tema = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
@@ -3052,7 +3771,7 @@ function calcularSimulacaoImpacto() {
   STATE.lancamentos.forEach(l => {
     if (l.ehOperacaoTecnica || ehLancamentoPagamentoFatura(l) || isLancamentoTransferencia(l)) return;
     if (mesCompetenciaLancamento(l) === mesAtual) {
-      if (ehEstornoCartao(l)) despesasMes -= l.valor;
+      if (ehAbatimentoDespesa(l)) despesasMes -= l.valor;
       else if (l.tipo === 'receita') receitasMes += l.valor;
       else despesasMes += l.valor;
     }
@@ -3084,29 +3803,600 @@ function converterSimulacaoEmLancamento() {
   }
 }
 
-/* ================= BENTO GRID INTERATIVA (DRAG & DROP) ================= */
+/* ================= BENTO GRID INTERATIVA 12 COLUNAS & REDIMENSIONAMENTO ================= */
+const WIDGETS_DASHBOARD_CATALOGO = [
+  { id: 'kpis-resumo', domId: 'dash-kpis', nome: 'KPIs Principais', icone: 'ti-layout-grid', defaultCols: 12, minCols: 4, minHeight: 130, maxHeight: 680 },
+  { id: 'smart-insights', domId: 'dash-insights', nome: 'Alertas e Insights', icone: 'ti-sparkles', defaultCols: 12, minCols: 4, minHeight: 110, maxHeight: 520 },
+  { id: 'grafico-patrimonio', domId: 'dash-chart-card', nome: 'Receitas x Despesas (6m)', icone: 'ti-chart-bar', defaultCols: 8, minCols: 4, minHeight: 260, maxHeight: 760 },
+  { id: 'cartoes-banco', domId: 'dash-saldo-contas-card', nome: 'Saldo por Conta & Cartões', icone: 'ti-building-bank', defaultCols: 4, minCols: 4, minHeight: 220, maxHeight: 820 },
+  { id: 'reembolsos-pendentes', domId: 'dash-reembolsos-card', nome: 'A Recuperar / Reembolsos', icone: 'ti-receipt-refund', defaultCols: 4, minCols: 3, minHeight: 180, maxHeight: 720 },
+  { id: 'top-categorias', domId: 'dash-top3-categorias-card', nome: 'Top 3 Gastos do Mês', icone: 'ti-flame', defaultCols: 4, minCols: 3, minHeight: 180, maxHeight: 720 },
+  { id: 'anti-metas', domId: 'dash-antimetas-card', nome: 'Anti-Metas', icone: 'ti-flame-off', defaultCols: 4, minCols: 3, minHeight: 180, maxHeight: 720 },
+  { id: 'lancamentos-pendentes', domId: 'dash-pendentes-card', nome: 'Parcelas e Pendentes', icone: 'ti-clock', defaultCols: 12, minCols: 4, minHeight: 200, maxHeight: 760 },
+  { id: 'ultimos-lancamentos', domId: 'dash-ultimos-card', nome: 'Últimos Lançamentos', icone: 'ti-list-details', defaultCols: 12, minCols: 4, minHeight: 240, maxHeight: 860 }
+];
+
 let dashDragEl = null;
+let _dashEditMode = false;
+let _redimensionandoWidgetDashboard = false;
+let _dashChartResizeObserver = null;
+let _dashChartResizeRaf = 0;
+
+function obterMetaWidgetDashboard(widgetId) {
+  const canon = resolverIdWidgetDashboard(widgetId);
+  return WIDGETS_DASHBOARD_CATALOGO.find(w => w.id === canon) || null;
+}
+
+function criarTamanhosPadraoDashboard() {
+  const mapa = {};
+  WIDGETS_DASHBOARD_CATALOGO.forEach(w => {
+    mapa[w.id] = { cols: w.defaultCols || 12, height: null };
+  });
+  return mapa;
+}
+
+function normalizarDimensaoWidget(widgetId, bruto) {
+  const meta = obterMetaWidgetDashboard(widgetId);
+  const minCols = (meta && meta.minCols) || 3;
+  const defCols = (meta && meta.defaultCols) || 12;
+  const minH = (meta && meta.minHeight) || 160;
+  const maxH = (meta && meta.maxHeight) || 820;
+
+  let cols = defCols;
+  let height = null;
+  if (bruto && typeof bruto === 'object') {
+    const rawCols = parseInt(bruto.cols, 10);
+    if (Number.isFinite(rawCols)) {
+      cols = Math.max(minCols, Math.min(12, rawCols));
+    }
+    if (bruto.height !== null && bruto.height !== undefined && bruto.height !== '' && bruto.height !== 'auto') {
+      const rawH = Math.round(Number(bruto.height));
+      if (Number.isFinite(rawH) && rawH > 0) {
+        height = Math.max(minH, Math.min(maxH, rawH));
+      }
+    }
+  }
+  return { cols, height };
+}
+
+function resolverIdWidgetDashboard(idBruto) {
+  const s = String(idBruto || '').trim();
+  if (!s) return null;
+  const match = WIDGETS_DASHBOARD_CATALOGO.find(w => w.id === s || w.domId === s);
+  return match ? match.id : null;
+}
+
+function normalizarLayoutDashboard() {
+  const ordemPadrao = WIDGETS_DASHBOARD_CATALOGO.map(w => w.id);
+  const validos = new Set(ordemPadrao);
+  const bruto = STATE.layoutDashboard;
+  let ordemBruta = null;
+  let ocultosBrutos = [];
+  let tamanhosBrutos = null;
+
+  if (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) {
+    if (Array.isArray(bruto.ordem)) ordemBruta = bruto.ordem;
+    if (Array.isArray(bruto.ocultos)) ocultosBrutos = bruto.ocultos;
+    if (bruto.tamanhos && typeof bruto.tamanhos === 'object') tamanhosBrutos = bruto.tamanhos;
+  } else if (Array.isArray(bruto)) {
+    ordemBruta = bruto;
+  } else if (STATE.config && Array.isArray(STATE.config.layout) && STATE.config.layout.length > 0) {
+    ordemBruta = STATE.config.layout;
+  } else if (STATE.config && Array.isArray(STATE.config.layoutDashboard) && STATE.config.layoutDashboard.length > 0) {
+    ordemBruta = STATE.config.layoutDashboard;
+  }
+
+  const ordemFinal = [];
+  const vistos = new Set();
+  (Array.isArray(ordemBruta) ? ordemBruta : ordemPadrao).forEach(item => {
+    const canon = resolverIdWidgetDashboard(item);
+    if (canon && validos.has(canon) && !vistos.has(canon)) {
+      vistos.add(canon);
+      ordemFinal.push(canon);
+    }
+  });
+  ordemPadrao.forEach(id => {
+    if (!vistos.has(id)) {
+      vistos.add(id);
+      ordemFinal.push(id);
+    }
+  });
+
+  const ocultosFinal = [...new Set(
+    (Array.isArray(ocultosBrutos) ? ocultosBrutos : [])
+      .map(resolverIdWidgetDashboard)
+      .filter(id => id && validos.has(id))
+  )];
+
+  const kpiSizeBruto = (bruto && typeof bruto === 'object' && !Array.isArray(bruto) && typeof bruto.kpiSize === 'string')
+    ? bruto.kpiSize
+    : (STATE.config && typeof STATE.config.kpiSize === 'string' ? STATE.config.kpiSize : 'normal');
+  const kpiSizeFinal = (kpiSizeBruto === 'compacto' || kpiSizeBruto === 'ampliado') ? kpiSizeBruto : 'normal';
+
+  const tamanhosFinal = {};
+  WIDGETS_DASHBOARD_CATALOGO.forEach(w => {
+    const rawDim = tamanhosBrutos ? (tamanhosBrutos[w.id] || tamanhosBrutos[w.domId]) : null;
+    tamanhosFinal[w.id] = normalizarDimensaoWidget(w.id, rawDim);
+  });
+
+  STATE.layoutDashboard = { ordem: ordemFinal, ocultos: ocultosFinal, kpiSize: kpiSizeFinal, tamanhos: tamanhosFinal };
+  if (!STATE.config) STATE.config = {};
+  STATE.config.layout = [...ordemFinal];
+  STATE.config.kpiSize = kpiSizeFinal;
+  return STATE.layoutDashboard;
+}
+
+function redimensionarGraficosDashboard() {
+  const executar = () => {
+    try {
+      if (typeof CHARTS === 'object' && CHARTS && CHARTS.dash && typeof CHARTS.dash.resize === 'function') {
+        CHARTS.dash.resize();
+      }
+    } catch (e) {}
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    if (_dashChartResizeRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(_dashChartResizeRaf);
+    }
+    _dashChartResizeRaf = requestAnimationFrame(() => {
+      _dashChartResizeRaf = 0;
+      executar();
+    });
+  } else {
+    executar();
+  }
+}
+
+function inicializarResizeObserverGraficosDashboard() {
+  if (_dashChartResizeObserver || typeof ResizeObserver !== 'function') return;
+  const alvo = document.getElementById('dash-chart-wrap') || document.getElementById('dash-chart-card');
+  if (!alvo) return;
+  try {
+    _dashChartResizeObserver = new ResizeObserver(() => {
+      redimensionarGraficosDashboard();
+    });
+    _dashChartResizeObserver.observe(alvo);
+  } catch (e) {}
+}
+
+function aplicarDimensoesWidgetsDashboard() {
+  const container = document.getElementById('dash-modular-container');
+  if (!container) return;
+  const layout = normalizarLayoutDashboard();
+  const cards = container.querySelectorAll(':scope > [data-widget-id]');
+  cards.forEach(card => {
+    const wid = card.getAttribute('data-widget-id');
+    const dim = (layout.tamanhos && layout.tamanhos[wid]) || normalizarDimensaoWidget(wid, null);
+    if (card.style && typeof card.style.setProperty === 'function') {
+      card.style.setProperty('--widget-cols', String(dim.cols));
+      if (dim.height !== null && dim.height !== undefined) {
+        card.style.setProperty('--widget-height', `${dim.height}px`);
+        if (card.classList) card.classList.add('has-custom-height');
+      } else {
+        if (typeof card.style.removeProperty === 'function') card.style.removeProperty('--widget-height');
+        if (card.classList) card.classList.remove('has-custom-height');
+      }
+    }
+  });
+  redimensionarGraficosDashboard();
+}
+
+function calcularColunasArrasteWidget(startCols, deltaX, containerWidth, gapPx = 16, minCols = 3) {
+  const larguraUtil = Math.max(120, Number(containerWidth) || 1200);
+  const gap = Number.isFinite(Number(gapPx)) ? Number(gapPx) : 16;
+  const passoColuna = (larguraUtil + gap) / 12;
+  if (passoColuna <= 0) return startCols;
+  const deltaCols = Math.round((Number(deltaX) || 0) / passoColuna);
+  return Math.max(minCols, Math.min(12, (Number(startCols) || 12) + deltaCols));
+}
+
+async function definirDimensoesWidgetDashboard(widgetId, { cols, height } = {}, salvar = true) {
+  const canon = resolverIdWidgetDashboard(widgetId);
+  if (!canon) return;
+  const layout = normalizarLayoutDashboard();
+  const atual = layout.tamanhos[canon] || normalizarDimensaoWidget(canon, null);
+  const proxBruto = {
+    cols: cols !== undefined ? cols : atual.cols,
+    height: height !== undefined ? height : atual.height
+  };
+  STATE.layoutDashboard.tamanhos[canon] = normalizarDimensaoWidget(canon, proxBruto);
+  aplicarDimensoesWidgetsDashboard();
+  if (_dashEditMode) atualizarControlesEdicaoWidgetsDashboard();
+  if (salvar) await salvarDados();
+}
+
+async function alternarLarguraRapidaWidgetDashboard(widgetId) {
+  const canon = resolverIdWidgetDashboard(widgetId);
+  if (!canon) return;
+  const meta = obterMetaWidgetDashboard(canon);
+  const layout = normalizarLayoutDashboard();
+  const atual = layout.tamanhos[canon] || normalizarDimensaoWidget(canon, null);
+  const meiaLargura = Math.max((meta && meta.minCols) || 4, 6);
+  const novasCols = atual.cols >= 12 ? meiaLargura : 12;
+  await definirDimensoesWidgetDashboard(canon, { cols: novasCols }, true);
+}
+
+function iniciarRedimensionamentoWidget(ev, widgetId, direcao) {
+  if (!_dashEditMode) return;
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+
+  const container = document.getElementById('dash-modular-container');
+  const card = container && container.querySelector(`:scope > [data-widget-id="${widgetId}"]`);
+  const meta = obterMetaWidgetDashboard(widgetId);
+  if (!container || !card || !meta) return;
+
+  const layout = normalizarLayoutDashboard();
+  const dimInicial = layout.tamanhos[meta.id] || normalizarDimensaoWidget(meta.id, null);
+  const startX = ev.clientX;
+  const startY = ev.clientY;
+  const startCols = dimInicial.cols;
+  const cardRect = card.getBoundingClientRect();
+  const startHeight = dimInicial.height || Math.round(cardRect.height) || meta.minHeight;
+  const containerRect = container.getBoundingClientRect();
+  const gapPx = (() => {
+    try {
+      const cs = window.getComputedStyle(container);
+      const g = parseFloat(cs.columnGap || cs.gap || '16');
+      return Number.isFinite(g) ? g : 16;
+    } catch (e) {
+      return 16;
+    }
+  })();
+
+  let colsAtuais = startCols;
+  let heightAtual = dimInicial.height;
+  let alterou = false;
+
+  _redimensionandoWidgetDashboard = true;
+  card.setAttribute('draggable', 'false');
+  card.classList.add('dash-widget-resizing');
+  if (document.body && document.body.classList) {
+    document.body.classList.add('dash-resizing', direcao === 'e' ? 'dash-resizing-e' : 'dash-resizing-s');
+  }
+
+  let badge = card.querySelector(':scope > .dash-resize-badge');
+  if (!badge && typeof document.createElement === 'function') {
+    badge = document.createElement('span');
+    badge.className = 'dash-resize-badge';
+    card.appendChild(badge);
+  }
+  const atualizarBadge = (txt) => {
+    if (!badge) return;
+    badge.textContent = txt;
+    badge.classList.add('show');
+  };
+  atualizarBadge(direcao === 'e' ? `${colsAtuais}/12` : `${Math.round(startHeight)}px`);
+
+  const onMove = (moveEv) => {
+    if (direcao === 'e') {
+      const proxCols = calcularColunasArrasteWidget(startCols, moveEv.clientX - startX, containerRect.width, gapPx, meta.minCols);
+      if (proxCols !== colsAtuais) {
+        colsAtuais = proxCols;
+        alterou = true;
+        card.style.setProperty('--widget-cols', String(colsAtuais));
+        redimensionarGraficosDashboard();
+      }
+      atualizarBadge(`${colsAtuais}/12`);
+    } else if (direcao === 's') {
+      const novaH = Math.max(meta.minHeight, Math.min(meta.maxHeight, Math.round(startHeight + (moveEv.clientY - startY))));
+      if (novaH !== heightAtual) {
+        heightAtual = novaH;
+        alterou = true;
+        card.style.setProperty('--widget-height', `${heightAtual}px`);
+        card.classList.add('has-custom-height');
+        redimensionarGraficosDashboard();
+      }
+      atualizarBadge(`${heightAtual}px`);
+    }
+  };
+
+  const finalizar = async () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', finalizar);
+    window.removeEventListener('pointercancel', finalizar);
+
+    _redimensionandoWidgetDashboard = false;
+    card.classList.remove('dash-widget-resizing');
+    card.setAttribute('draggable', _dashEditMode ? 'true' : 'false');
+    if (document.body && document.body.classList) {
+      document.body.classList.remove('dash-resizing', 'dash-resizing-e', 'dash-resizing-s');
+    }
+    if (badge) badge.classList.remove('show');
+
+    if (alterou) {
+      await definirDimensoesWidgetDashboard(
+        meta.id,
+        direcao === 'e' ? { cols: colsAtuais } : { height: heightAtual },
+        true
+      );
+    }
+    redimensionarGraficosDashboard();
+  };
+
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', finalizar);
+  window.addEventListener('pointercancel', finalizar);
+}
+
+function aplicarTamanhoKpisDashboard() {
+  const layout = normalizarLayoutDashboard();
+  const tamanho = layout.kpiSize || 'normal';
+  const kpisEl = document.getElementById('dash-kpis');
+  if (kpisEl && kpisEl.classList) {
+    kpisEl.classList.remove('kpi-size-compacto', 'kpi-size-normal', 'kpi-size-ampliado');
+    kpisEl.classList.add(`kpi-size-${tamanho}`);
+  }
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('.dash-kpi-size-btn').forEach(btn => {
+      const ativo = btn.getAttribute('data-kpi-size') === tamanho;
+      if (btn.classList) btn.classList.toggle('active', ativo);
+      if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+    });
+  }
+}
+
+async function definirTamanhoKpisDashboard(tamanho) {
+  const norm = (tamanho === 'compacto' || tamanho === 'ampliado') ? tamanho : 'normal';
+  const layout = normalizarLayoutDashboard();
+  STATE.layoutDashboard = { ...layout, kpiSize: norm };
+  if (!STATE.config) STATE.config = {};
+  STATE.config.kpiSize = norm;
+  aplicarTamanhoKpisDashboard();
+  if (_dashEditMode) atualizarControlesEdicaoWidgetsDashboard();
+  await salvarDados();
+}
 
 async function guardarLayout() {
   const container = document.getElementById('dash-modular-container');
-  if (!container) return;
-  const cards = container.querySelectorAll(':scope > [data-widget-id]');
-  const novoLayout = Array.from(cards).map(c => c.getAttribute('data-widget-id')).filter(Boolean);
-
-  if (!STATE.config) STATE.config = {};
-  STATE.config.layout = novoLayout;
-
+  const layoutAtual = normalizarLayoutDashboard();
+  if (container) {
+    const cards = container.querySelectorAll(':scope > [data-widget-id]');
+    const ordemDom = Array.from(cards)
+      .map(c => resolverIdWidgetDashboard(c.getAttribute('data-widget-id')))
+      .filter(Boolean);
+    if (ordemDom.length > 0) {
+      STATE.layoutDashboard = {
+        ordem: ordemDom,
+        ocultos: [...layoutAtual.ocultos],
+        kpiSize: layoutAtual.kpiSize || 'normal',
+        tamanhos: { ...layoutAtual.tamanhos }
+      };
+      normalizarLayoutDashboard();
+    }
+  }
   await salvarDados();
+  if (_dashEditMode) atualizarControlesEdicaoWidgetsDashboard();
+}
+
+function renderBarraWidgetsOcultosDashboard() {
+  const bar = document.getElementById('dash-hidden-widgets-bar');
+  if (!bar) return;
+  const layout = normalizarLayoutDashboard();
+  if (!layout.ocultos.length) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  bar.style.display = 'flex';
+  const chips = layout.ocultos.map(id => {
+    const meta = WIDGETS_DASHBOARD_CATALOGO.find(w => w.id === id);
+    const nome = meta ? meta.nome : id;
+    const icone = meta ? meta.icone : 'ti-eye';
+    return `<button type="button" class="dash-hidden-chip" onclick="alternarVisibilidadeWidgetDashboard('${escHtml(id)}', true)" title="Reexibir widget ${escHtml(nome)}">
+      <i class="ti ti-plus"></i><i class="ti ${escHtml(icone)}"></i><span>${escHtml(nome)}</span>
+    </button>`;
+  }).join('');
+  bar.innerHTML = `
+    <span class="dash-hidden-label"><i class="ti ti-eye-off"></i> Ocultos (${layout.ocultos.length}):</span>
+    <div class="dash-hidden-chips">${chips}</div>
+    ${layout.ocultos.length > 1 ? `<button type="button" class="btn btn-sm" onclick="exibirTodosWidgetsDashboard()"><i class="ti ti-eye"></i> Exibir todos</button>` : ''}
+  `;
+}
+
+function atualizarControlesEdicaoWidgetsDashboard() {
+  const container = document.getElementById('dash-modular-container');
+  if (!container) return;
+  const layout = normalizarLayoutDashboard();
+  const ocultosSet = new Set(layout.ocultos);
+  const visiveisNaOrdem = layout.ordem.filter(id => !ocultosSet.has(id));
+
+  const cards = container.querySelectorAll(':scope > [data-widget-id]');
+  cards.forEach(card => {
+    const wid = card.getAttribute('data-widget-id');
+    const meta = WIDGETS_DASHBOARD_CATALOGO.find(w => w.id === wid);
+    const dim = (layout.tamanhos && layout.tamanhos[wid]) || normalizarDimensaoWidget(wid, null);
+    let bar = card.querySelector(':scope > .dash-widget-edit-bar');
+    let handleE = card.querySelector(':scope > .dash-resize-handle-e');
+    let handleS = card.querySelector(':scope > .dash-resize-handle-s');
+    let badge = card.querySelector(':scope > .dash-resize-badge');
+
+    if (_dashEditMode) {
+      if (!bar && typeof document.createElement === 'function') {
+        bar = document.createElement('div');
+        bar.className = 'dash-widget-edit-bar';
+        card.insertBefore(bar, card.firstChild);
+      }
+      if (bar) {
+        const idxVis = visiveisNaOrdem.indexOf(wid);
+        const ehPrimeiro = idxVis <= 0;
+        const ehUltimo = idxVis < 0 || idxVis >= visiveisNaOrdem.length - 1;
+        const kpiAtual = layout.kpiSize || 'normal';
+        const kpiSizeInlineHTML = wid === 'kpis-resumo' ? `
+          <div class="dash-kpi-size-inline" role="group" aria-label="Tamanho dos KPIs">
+            <button type="button" class="dash-kpi-size-btn${kpiAtual === 'compacto' ? ' active' : ''}" data-kpi-size="compacto" onclick="event.stopPropagation(); definirTamanhoKpisDashboard('compacto')" title="KPIs Compactos">P</button>
+            <button type="button" class="dash-kpi-size-btn${kpiAtual === 'normal' ? ' active' : ''}" data-kpi-size="normal" onclick="event.stopPropagation(); definirTamanhoKpisDashboard('normal')" title="KPIs Normais">M</button>
+            <button type="button" class="dash-kpi-size-btn${kpiAtual === 'ampliado' ? ' active' : ''}" data-kpi-size="ampliado" onclick="event.stopPropagation(); definirTamanhoKpisDashboard('ampliado')" title="KPIs Ampliados">G</button>
+          </div>` : '';
+        const tituloLargura = dim.cols >= 12
+          ? `Alternar largura rápida (${dim.cols}/12 → 6/12)`
+          : `Alternar largura rápida (${dim.cols}/12 → 12/12)`;
+        bar.innerHTML = `
+          <div class="dash-widget-edit-title">
+            <i class="ti ti-grip-vertical"></i>
+            <i class="ti ${escHtml((meta && meta.icone) || 'ti-layout-grid')}"></i>
+            <span>${escHtml((meta && meta.nome) || wid)}</span>
+          </div>
+          <div class="dash-widget-edit-actions">
+            ${kpiSizeInlineHTML}
+            <button type="button" class="dash-widget-ctrl-btn" onclick="event.stopPropagation(); alternarLarguraRapidaWidgetDashboard('${escHtml(wid)}')" title="${escHtml(tituloLargura)}" aria-label="${escHtml(tituloLargura)}">
+              <i class="ti ti-arrows-horizontal"></i>
+            </button>
+            <button type="button" class="dash-widget-ctrl-btn" onclick="event.stopPropagation(); moverWidgetDashboard('${escHtml(wid)}', -1)" ${ehPrimeiro ? 'disabled' : ''} title="Mover para cima" aria-label="Mover para cima">
+              <i class="ti ti-arrow-up"></i>
+            </button>
+            <button type="button" class="dash-widget-ctrl-btn" onclick="event.stopPropagation(); moverWidgetDashboard('${escHtml(wid)}', 1)" ${ehUltimo ? 'disabled' : ''} title="Mover para baixo" aria-label="Mover para baixo">
+              <i class="ti ti-arrow-down"></i>
+            </button>
+            <button type="button" class="dash-widget-ctrl-btn danger" onclick="event.stopPropagation(); alternarVisibilidadeWidgetDashboard('${escHtml(wid)}', false)" title="Ocultar widget" aria-label="Ocultar widget">
+              <i class="ti ti-eye-off"></i>
+            </button>
+          </div>`;
+      }
+
+      if (!handleE && typeof document.createElement === 'function') {
+        handleE = document.createElement('span');
+        handleE.className = 'dash-resize-handle dash-resize-handle-e';
+        handleE.setAttribute('data-resize-dir', 'e');
+        handleE.setAttribute('title', 'Arraste para ajustar a largura em colunas');
+        handleE.innerHTML = '<span class="dash-resize-pill"></span>';
+        handleE.onpointerdown = (ev) => iniciarRedimensionamentoWidget(ev, wid, 'e');
+        card.appendChild(handleE);
+      }
+      if (!handleS && typeof document.createElement === 'function') {
+        handleS = document.createElement('span');
+        handleS.className = 'dash-resize-handle dash-resize-handle-s';
+        handleS.setAttribute('data-resize-dir', 's');
+        handleS.setAttribute('title', 'Arraste para ajustar a altura (duplo clique = automático)');
+        handleS.innerHTML = '<span class="dash-resize-pill-h"></span>';
+        handleS.onpointerdown = (ev) => iniciarRedimensionamentoWidget(ev, wid, 's');
+        handleS.ondblclick = (ev) => {
+          if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+          definirDimensoesWidgetDashboard(wid, { height: null }, true);
+        };
+        card.appendChild(handleS);
+      }
+    } else {
+      if (bar) bar.remove();
+      if (handleE) handleE.remove();
+      if (handleS) handleS.remove();
+      if (badge) badge.remove();
+      if (card.classList) card.classList.remove('dash-widget-resizing');
+    }
+  });
+  renderBarraWidgetsOcultosDashboard();
+}
+
+function alternarModoEdicaoDashboard(forcarEstado) {
+  _dashEditMode = typeof forcarEstado === 'boolean' ? forcarEstado : !_dashEditMode;
+  const page = document.getElementById('page-dashboard');
+  if (page && page.classList) page.classList.toggle('dash-edit-mode', _dashEditMode);
+
+  const editBar = document.getElementById('dash-edit-bar');
+  if (editBar) editBar.style.display = _dashEditMode ? 'flex' : 'none';
+
+  const btn = document.getElementById('btn-editar-layout-dash');
+  if (btn) {
+    btn.classList.toggle('btn-primary', _dashEditMode);
+    btn.innerHTML = _dashEditMode
+      ? '<i class="ti ti-check"></i> Concluir edição'
+      : '<i class="ti ti-layout-dashboard"></i> Personalizar';
+  }
+
+  aplicarLayout();
+  inicializarDragDropDashboard();
+  atualizarControlesEdicaoWidgetsDashboard();
+  redimensionarGraficosDashboard();
+}
+
+async function moverWidgetDashboard(widgetId, direcao) {
+  const layout = normalizarLayoutDashboard();
+  const ocultosSet = new Set(layout.ocultos);
+  const visiveis = layout.ordem.filter(id => !ocultosSet.has(id));
+  const posVis = visiveis.indexOf(widgetId);
+  const novaPosVis = posVis + (direcao < 0 ? -1 : 1);
+  if (posVis < 0 || novaPosVis < 0 || novaPosVis >= visiveis.length) return;
+
+  const alvoVisId = visiveis[novaPosVis];
+  const idxA = layout.ordem.indexOf(widgetId);
+  const idxB = layout.ordem.indexOf(alvoVisId);
+  if (idxA < 0 || idxB < 0) return;
+
+  const novaOrdem = [...layout.ordem];
+  [novaOrdem[idxA], novaOrdem[idxB]] = [novaOrdem[idxB], novaOrdem[idxA]];
+  STATE.layoutDashboard.ordem = novaOrdem;
+  if (!STATE.config) STATE.config = {};
+  STATE.config.layout = [...novaOrdem];
+
+  aplicarLayout();
+  atualizarControlesEdicaoWidgetsDashboard();
+  await salvarDados();
+}
+
+async function alternarVisibilidadeWidgetDashboard(widgetId, exibir) {
+  const canon = resolverIdWidgetDashboard(widgetId);
+  if (!canon) return;
+  const layout = normalizarLayoutDashboard();
+  const setOcultos = new Set(layout.ocultos);
+  if (exibir) {
+    setOcultos.delete(canon);
+  } else {
+    const restantes = layout.ordem.filter(id => !setOcultos.has(id) && id !== canon);
+    if (restantes.length === 0) {
+      toast('Mantenha pelo menos um widget visível no dashboard.', 'info');
+      return;
+    }
+    setOcultos.add(canon);
+  }
+  STATE.layoutDashboard.ocultos = [...setOcultos];
+  aplicarLayout();
+  atualizarControlesEdicaoWidgetsDashboard();
+  await salvarDados();
+}
+
+async function exibirTodosWidgetsDashboard() {
+  const layout = normalizarLayoutDashboard();
+  STATE.layoutDashboard = {
+    ordem: [...layout.ordem],
+    ocultos: [],
+    kpiSize: layout.kpiSize || 'normal',
+    tamanhos: { ...layout.tamanhos }
+  };
+  aplicarLayout();
+  atualizarControlesEdicaoWidgetsDashboard();
+  await salvarDados();
+  toast('Todos os widgets estão visíveis novamente.', 'ok');
+}
+
+async function restaurarLayoutDashboardPadrao() {
+  const ordemPadrao = WIDGETS_DASHBOARD_CATALOGO.map(w => w.id);
+  STATE.layoutDashboard = {
+    ordem: ordemPadrao,
+    ocultos: [],
+    kpiSize: 'normal',
+    tamanhos: criarTamanhosPadraoDashboard()
+  };
+  if (!STATE.config) STATE.config = {};
+  STATE.config.layout = [...ordemPadrao];
+  STATE.config.kpiSize = 'normal';
+  delete STATE.config.layoutDashboardKpis;
+  aplicarLayout();
+  atualizarControlesEdicaoWidgetsDashboard();
+  await salvarDados();
+  renderDashboard();
+  toast('Layout padrão do dashboard restaurado.', 'ok');
 }
 
 function aplicarLayout() {
   const container = document.getElementById('dash-modular-container');
   if (!container) return;
 
-  const layout = (STATE.config && Array.isArray(STATE.config.layout)) ? STATE.config.layout : null;
+  const layoutObj = normalizarLayoutDashboard();
+  const ordem = layoutObj.ordem;
+  const ocultosSet = new Set(layoutObj.ocultos);
 
-  if (Array.isArray(layout) && layout.length > 0) {
-    layout.forEach(widgetIdOuId => {
+  if (Array.isArray(ordem) && ordem.length > 0) {
+    ordem.forEach(widgetIdOuId => {
       const el = container.querySelector(`:scope > [data-widget-id="${widgetIdOuId}"]`) ||
                  container.querySelector(`:scope > #${widgetIdOuId}`);
       if (el && el.parentElement === container) {
@@ -3115,6 +4405,17 @@ function aplicarLayout() {
     });
   }
 
+  const cards = container.querySelectorAll(':scope > [data-widget-id]');
+  cards.forEach(card => {
+    const wid = card.getAttribute('data-widget-id');
+    const estaOculto = ocultosSet.has(wid);
+    if (card.classList) card.classList.toggle('dash-widget-oculto', estaOculto);
+  });
+
+  aplicarDimensoesWidgetsDashboard();
+  aplicarTamanhoKpisDashboard();
+  inicializarResizeObserverGraficosDashboard();
+
   const kpiCont = document.getElementById('dash-kpis');
   if (kpiCont && STATE.config && Array.isArray(STATE.config.layoutDashboardKpis)) {
     STATE.config.layoutDashboardKpis.forEach(id => {
@@ -3122,6 +4423,8 @@ function aplicarLayout() {
       if (kEl && kEl.parentElement === kpiCont) kpiCont.appendChild(kEl);
     });
   }
+
+  if (_dashEditMode) atualizarControlesEdicaoWidgetsDashboard();
 }
 
 function aplicarLayoutDashboard() {
@@ -3132,11 +4435,12 @@ let _arrastandoDashboard = false;
 let _ultimoDragEndDashboardTs = 0;
 
 function podeExecutarCliqueDashboard(ev) {
-  if (_arrastandoDashboard) return false;
+  if (_dashEditMode) return false;
+  if (_arrastandoDashboard || _redimensionandoWidgetDashboard) return false;
   if (Date.now() - _ultimoDragEndDashboardTs < 280) return false;
   if (ev && ev.target && typeof ev.target.closest === 'function') {
     const alvoAtual = ev.currentTarget || null;
-    const interativoInterno = ev.target.closest('button, a, input, select, textarea, .dash-drag-handle');
+    const interativoInterno = ev.target.closest('button, a, input, select, textarea, .dash-drag-handle, .dash-widget-edit-bar, .dash-resize-handle');
     if (interativoInterno && interativoInterno !== alvoAtual) return false;
   }
   return true;
@@ -3167,7 +4471,12 @@ function inicializarDragDropDashboard() {
 
   if (!container._cofinDragGuardBound && typeof container.addEventListener === 'function') {
     container._cofinDragGuardBound = true;
-    container.addEventListener('dragstart', () => {
+    container.addEventListener('dragstart', (ev) => {
+      if (!_dashEditMode || _redimensionandoWidgetDashboard || (ev && ev.target && typeof ev.target.closest === 'function' && ev.target.closest('.dash-resize-handle'))) {
+        if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+        _arrastandoDashboard = false;
+        return;
+      }
       _arrastandoDashboard = true;
     }, true);
     container.addEventListener('dragend', () => {
@@ -3183,9 +4492,13 @@ function inicializarDragDropDashboard() {
   const cards = container.querySelectorAll(':scope > .dash-draggable, :scope > [data-widget-id]');
 
   cards.forEach(card => {
-    card.setAttribute('draggable', 'true');
+    card.setAttribute('draggable', _dashEditMode ? 'true' : 'false');
 
     card.ondragstart = (e) => {
+      if (!_dashEditMode || _redimensionandoWidgetDashboard || (e && e.target && typeof e.target.closest === 'function' && e.target.closest('.dash-resize-handle'))) {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        return;
+      }
       _arrastandoDashboard = true;
       dashDragEl = card;
       card.classList.add('dragging');
@@ -3203,14 +4516,19 @@ function inicializarDragDropDashboard() {
       card.classList.remove('dragging');
       container.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
       dashDragEl = null;
-      await guardarLayout();
+      if (_dashEditMode) await guardarLayout();
     };
   });
 
+  const kpiCards = container.querySelectorAll('#dash-kpis > .metric');
+  kpiCards.forEach(kCard => {
+    kCard.setAttribute('draggable', 'false');
+  });
+
   container.ondragover = (e) => {
+    if (!_dashEditMode || !dashDragEl) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    if (!dashDragEl) return;
 
     const target = e.target.closest('#dash-modular-container > [data-widget-id], #dash-modular-container > .dash-draggable');
     if (!target || target === dashDragEl || target.parentElement !== container) return;
@@ -3233,6 +4551,7 @@ function inicializarDragDropDashboard() {
   };
 
   container.ondragenter = (e) => {
+    if (!_dashEditMode || !dashDragEl) return;
     e.preventDefault();
     const target = e.target.closest('#dash-modular-container > [data-widget-id], #dash-modular-container > .dash-draggable');
     if (target && target !== dashDragEl && target.parentElement === container) {
@@ -3242,6 +4561,7 @@ function inicializarDragDropDashboard() {
   };
 
   container.ondragleave = (e) => {
+    if (!_dashEditMode || !dashDragEl) return;
     const target = e.target.closest('#dash-modular-container > [data-widget-id], #dash-modular-container > .dash-draggable');
     if (target && e.relatedTarget && !target.contains(e.relatedTarget)) {
       target.classList.remove('drag-over');
@@ -3249,10 +4569,9 @@ function inicializarDragDropDashboard() {
   };
 
   container.ondrop = async (e) => {
+    if (!_dashEditMode || !dashDragEl) return;
     e.preventDefault();
-    if (dashDragEl) {
-      dashDragEl.classList.remove('dragging');
-    }
+    dashDragEl.classList.remove('dragging');
     container.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
     dashDragEl = null;
     await guardarLayout();
@@ -3283,10 +4602,163 @@ function despesaCartaoAnuladaPorPagamentoFatura(l) {
   return temSaidaConta;
 }
 
+/* ================= SELETOR RÁPIDO DE MÊS/ANO DO DASHBOARD ================= */
+const MESES_EXTENSO_PT = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+];
+const MESES_CURTO_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+let _dashMesReferencia = null;
+let _dashPopoverAno = null;
+let _dashPopoverListenersBound = false;
+
+function obterMesReferenciaDashboard() {
+  if (_dashMesReferencia && /^\d{4}-\d{2}$/.test(_dashMesReferencia)) {
+    return _dashMesReferencia;
+  }
+  _dashMesReferencia = hojeLocalISO().slice(0, 7);
+  return _dashMesReferencia;
+}
+
+function formatarMesAnoExtenso(mesKey) {
+  if (!mesKey || !/^\d{4}-\d{2}$/.test(mesKey)) return '';
+  const [ano, mesStr] = mesKey.split('-');
+  const idx = Math.max(0, Math.min(11, parseInt(mesStr, 10) - 1));
+  return `${MESES_EXTENSO_PT[idx]} ${ano}`;
+}
+
+function formatarMesAnoAbreviado(mesKey) {
+  if (!mesKey || !/^\d{4}-\d{2}$/.test(mesKey)) return '';
+  const [ano, mesStr] = mesKey.split('-');
+  const idx = Math.max(0, Math.min(11, parseInt(mesStr, 10) - 1));
+  return `${MESES_CURTO_PT[idx]} ${ano}`;
+}
+
+function formatarMesAnoCurto(mesKey) {
+  if (!mesKey || !/^\d{4}-\d{2}$/.test(mesKey)) return '';
+  const [ano, mesStr] = mesKey.split('-');
+  const idx = Math.max(0, Math.min(11, parseInt(mesStr, 10) - 1));
+  return `${MESES_CURTO_PT[idx]}/${ano.slice(2)}`;
+}
+
+function obterUltimosMesesAte(mesKey, n) {
+  const ref = (mesKey && /^\d{4}-\d{2}$/.test(mesKey)) ? mesKey : hojeLocalISO().slice(0, 7);
+  const [ano, mes] = ref.split('-').map(Number);
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(ano, (mes - 1) - i, 1);
+    out.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
+  }
+  return out;
+}
+
+function atualizarSeletorPeriodoDashboard() {
+  const mesRef = obterMesReferenciaDashboard();
+  const mesReal = hojeLocalISO().slice(0, 7);
+  const labelEl = document.getElementById('dash-period-label');
+  if (labelEl) labelEl.textContent = formatarMesAnoAbreviado(mesRef);
+  const btnEl = document.getElementById('dash-period-btn');
+  if (btnEl) btnEl.title = `Período selecionado: ${formatarMesAnoExtenso(mesRef)}`;
+  const btnHoje = document.getElementById('dash-period-hoje');
+  if (btnHoje) btnHoje.style.display = (mesRef !== mesReal) ? '' : 'none';
+  renderPopoverMesDashboard();
+}
+
+function definirMesReferenciaDashboard(mesKey) {
+  if (!mesKey || !/^\d{4}-\d{2}$/.test(mesKey)) return;
+  _dashMesReferencia = mesKey;
+  _dashPopoverAno = parseInt(mesKey.slice(0, 4), 10);
+  fecharPopoverMesDashboard();
+  renderDashboard();
+}
+
+function navegarMesDashboard(delta) {
+  const mesRef = obterMesReferenciaDashboard();
+  const [ano, mes] = mesRef.split('-').map(Number);
+  const d = new Date(ano, (mes - 1) + (Number(delta) || 0), 1);
+  const novoMes = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  definirMesReferenciaDashboard(novoMes);
+}
+
+function irParaMesAtualDashboard() {
+  definirMesReferenciaDashboard(hojeLocalISO().slice(0, 7));
+}
+
+function renderPopoverMesDashboard() {
+  const mesRef = obterMesReferenciaDashboard();
+  const mesReal = hojeLocalISO().slice(0, 7);
+  const [anoSel, mesSel] = mesRef.split('-').map(Number);
+  const [anoReal, mesRealNum] = mesReal.split('-').map(Number);
+  if (!_dashPopoverAno) _dashPopoverAno = anoSel;
+
+  const anoLabel = document.getElementById('dash-popover-ano');
+  if (anoLabel) anoLabel.textContent = String(_dashPopoverAno);
+
+  const gridEl = document.getElementById('dash-popover-months');
+  if (!gridEl) return;
+
+  gridEl.innerHTML = MESES_CURTO_PT.map((sigla, idx) => {
+    const mesNum = idx + 1;
+    const mesISO = `${_dashPopoverAno}-${String(mesNum).padStart(2, '0')}`;
+    const ehAtivo = (_dashPopoverAno === anoSel && mesNum === mesSel);
+    const ehAtual = (_dashPopoverAno === anoReal && mesNum === mesRealNum);
+    return `<button type="button" class="dash-popover-month${ehAtivo ? ' active' : ''}${ehAtual ? ' current' : ''}" onclick="definirMesReferenciaDashboard('${mesISO}')">${sigla}</button>`;
+  }).join('');
+}
+
+function navegarAnoPopoverDashboard(delta) {
+  const mesRef = obterMesReferenciaDashboard();
+  const anoBase = _dashPopoverAno || parseInt(mesRef.slice(0, 4), 10);
+  _dashPopoverAno = anoBase + (Number(delta) || 0);
+  renderPopoverMesDashboard();
+}
+
+function fecharPopoverMesDashboard() {
+  const pop = document.getElementById('dash-period-popover');
+  const btn = document.getElementById('dash-period-btn');
+  if (pop) pop.classList.remove('open');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function alternarPopoverMesDashboard(ev) {
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+  const pop = document.getElementById('dash-period-popover');
+  const btn = document.getElementById('dash-period-btn');
+  if (!pop) return;
+
+  if (!_dashPopoverListenersBound && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    _dashPopoverListenersBound = true;
+    document.addEventListener('click', (e) => {
+      const picker = document.getElementById('dash-period-picker');
+      if (picker && e && e.target && !picker.contains(e.target)) {
+        fecharPopoverMesDashboard();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e && e.key === 'Escape') fecharPopoverMesDashboard();
+    });
+  }
+
+  const abrindo = !pop.classList.contains('open');
+  if (abrindo) {
+    _dashPopoverAno = parseInt(obterMesReferenciaDashboard().slice(0, 4), 10);
+    renderPopoverMesDashboard();
+    pop.classList.add('open');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+  } else {
+    fecharPopoverMesDashboard();
+  }
+}
+
 function renderDashboard() {
   migrarCofresParaMetas();
   recalcularLimitesCartoes();
-  const mesAtual = hojeLocalISO().slice(0, 7);
+  const mesRealAtual = hojeLocalISO().slice(0, 7);
+  const mesAtual = obterMesReferenciaDashboard();
+  const ehMesRealAtual = mesAtual === mesRealAtual;
+  const rotuloMesCurto = formatarMesAnoCurto(mesAtual);
+  atualizarSeletorPeriodoDashboard();
   if (typeof atualizarContagemTriagem === 'function') atualizarContagemTriagem();
   const resumoGlobal = calcularSaldoDisponivelGeral(mesAtual);
   const receitasMes = resumoGlobal.receitasMes;
@@ -3295,7 +4767,7 @@ function renderDashboard() {
   const patrimonioTotal = resumoGlobal.patrimonioTotal;
   const saldoDisponivel = resumoGlobal.saldoDisponivel;
   const resultadoMes = Math.round((receitasMes - despesasMes) * 100) / 100;
-  const mesesDoisUltimos = ultimosMeses(2);
+  const mesesDoisUltimos = obterUltimosMesesAte(mesAtual, 2);
   const taxaMesAtual = taxaPoupanca(mesesDoisUltimos[1]);
   const taxaMesAnterior = taxaPoupanca(mesesDoisUltimos[0]);
   const fmtValKpi = (v) => {
@@ -3316,33 +4788,33 @@ function renderDashboard() {
   const patAnterior = (elPatAntigo && elPatAntigo.dataset.valorRaw !== undefined) ? parseFloat(elPatAntigo.dataset.valorRaw) : null;
 
   document.getElementById('dash-kpis').innerHTML = `
-    <div class="metric m-info dash-draggable dash-clickable" id="kpi-saldo-total" draggable="true" onclick="focarWidgetSaldoContasDashboard(event)" title="Ver saldos detalhados por conta e cartão">
+    <div class="metric m-info dash-clickable" id="kpi-saldo-total" draggable="false" onclick="focarWidgetSaldoContasDashboard(event)" title="Ver saldos detalhados por conta e cartão">
       <div class="metric-top"><div class="metric-label" title="Saldo Disponível">Saldo Disponível</div><div class="metric-icon mi-info"><i class="ti ti-wallet"></i></div></div>
       <div class="metric-value valor-sensivel ${saldoDisponivel>=0?'mv-ok':'mv-bad'} ${valSaldo.isLong?'metric-val-long':''}" id="kpi-saldo-valor" title="${valSaldo.str}">${valSaldo.str}</div>
       <span class="text-muted text-sm" id="dash-saldo-exclui-metas" style="${totalGuardadoMetas > 0 ? '' : 'display:none'}">${totalGuardadoMetas > 0 ? 'Exclui ' + toBRL(totalGuardadoMetas) + ' guardados em Metas' : ''}</span>
       <div class="metric-sub" style="${totalGuardadoMetas > 0 ? 'display:none' : ''}">livre para uso diário</div>
     </div>
-    <div class="metric m-info dash-draggable dash-clickable" id="kpi-patrimonio-total" draggable="true" onclick="focarWidgetSaldoContasDashboard(event)" title="Ver saldo consolidado por conta e cartão">
+    <div class="metric m-info dash-clickable" id="kpi-patrimonio-total" draggable="false" onclick="focarWidgetSaldoContasDashboard(event)" title="Ver saldo consolidado por conta e cartão">
       <div class="metric-top"><div class="metric-label" title="Patrimônio Total">Patrimônio Total</div><div class="metric-icon mi-info"><i class="ti ti-pig-money"></i></div></div>
       <div class="metric-value valor-sensivel ${patrimonioTotal>=0?'mv-info':'mv-bad'} ${valPat.isLong?'metric-val-long':''}" id="kpi-patrimonio-valor" title="${valPat.str}">${valPat.str}</div>
       <div class="metric-sub" title="${totalGuardadoMetas > 0 ? 'inclui ' + toBRL(totalGuardadoMetas) + ' retidos em Metas' : 'saldo consolidado das contas'}">${totalGuardadoMetas > 0 ? 'inclui ' + toBRL(totalGuardadoMetas) + ' retidos em Metas' : 'saldo consolidado das contas'}</div>
     </div>
-    <div class="metric m-ok dash-draggable dash-clickable" id="kpi-receitas-mes" draggable="true" data-drill-mes="${escHtml(mesAtual)}" onclick="if(podeExecutarCliqueDashboard(event)) navegarParaLancamentos({ mes: this.dataset.drillMes, tipo: 'receita', modoFiltroMes: 'fatura' })" title="Ver receitas do mês em Lançamentos">
+    <div class="metric m-ok dash-clickable" id="kpi-receitas-mes" draggable="false" data-drill-mes="${escHtml(mesAtual)}" onclick="if(podeExecutarCliqueDashboard(event)) navegarParaLancamentos({ mes: this.dataset.drillMes, tipo: 'receita', modoFiltroMes: 'fatura' })" title="Ver receitas do mês em Lançamentos">
       <div class="metric-top"><div class="metric-label" title="Receitas no mês">Receitas no mês</div><div class="metric-icon mi-ok"><i class="ti ti-trending-up"></i></div></div>
       <div class="metric-value valor-sensivel mv-ok ${valRec.isLong?'metric-val-long':''}" title="${valRec.str}">${valRec.str}</div>
-      <div class="metric-sub">mês atual · ver lançamentos</div>
+      <div class="metric-sub">${ehMesRealAtual ? 'mês atual' : escHtml(rotuloMesCurto)} · ver lançamentos</div>
     </div>
-    <div class="metric m-bad dash-draggable dash-clickable" id="kpi-despesas-mes" draggable="true" data-drill-mes="${escHtml(mesAtual)}" onclick="if(podeExecutarCliqueDashboard(event)) navegarParaLancamentos({ mes: this.dataset.drillMes, tipo: 'despesa', modoFiltroMes: 'fatura' })" title="Ver despesas do mês em Lançamentos">
+    <div class="metric m-bad dash-clickable" id="kpi-despesas-mes" draggable="false" data-drill-mes="${escHtml(mesAtual)}" onclick="if(podeExecutarCliqueDashboard(event)) navegarParaLancamentos({ mes: this.dataset.drillMes, tipo: 'despesa', modoFiltroMes: 'fatura' })" title="Ver despesas do mês em Lançamentos">
       <div class="metric-top"><div class="metric-label" title="Despesas no mês">Despesas no mês</div><div class="metric-icon mi-bad"><i class="ti ti-trending-down"></i></div></div>
       <div class="metric-value valor-sensivel mv-bad ${valDesp.isLong?'metric-val-long':''}" title="${valDesp.str}">${valDesp.str}</div>
-      <div class="metric-sub">mês atual · ver lançamentos</div>
+      <div class="metric-sub">${ehMesRealAtual ? 'mês atual' : escHtml(rotuloMesCurto)} · ver lançamentos</div>
     </div>
-    <div class="metric ${resultadoMes>=0?'m-ok':'m-bad'} dash-draggable dash-clickable" id="kpi-resultado-mes" draggable="true" data-drill-mes="${escHtml(mesAtual)}" onclick="if(podeExecutarCliqueDashboard(event)) navegarParaLancamentos({ mes: this.dataset.drillMes, tipo: 'todos', modoFiltroMes: 'fatura' })" title="Ver todos os lançamentos do mês">
+    <div class="metric ${resultadoMes>=0?'m-ok':'m-bad'} dash-clickable" id="kpi-resultado-mes" draggable="false" data-drill-mes="${escHtml(mesAtual)}" onclick="if(podeExecutarCliqueDashboard(event)) navegarParaLancamentos({ mes: this.dataset.drillMes, tipo: 'todos', modoFiltroMes: 'fatura' })" title="Ver todos os lançamentos do mês">
       <div class="metric-top"><div class="metric-label" title="Resultado do mês">Resultado do mês</div><div class="metric-icon ${resultadoMes>=0?'mi-ok':'mi-bad'}"><i class="ti ti-scale"></i></div></div>
       <div class="metric-value valor-sensivel ${resultadoMes>=0?'mv-ok':'mv-bad'} ${valRes.isLong?'metric-val-long':''}" title="${valRes.str}">${valRes.str}</div>
-      <div class="metric-sub">receitas - despesas · ver mês</div>
+      <div class="metric-sub">receitas - despesas · ${ehMesRealAtual ? 'ver mês' : escHtml(rotuloMesCurto)}</div>
     </div>
-    <div class="metric ${taxaMesAtual>=20?'m-ok':taxaMesAtual>=0?'m-info':'m-bad'} dash-draggable dash-clickable" id="kpi-taxa-poupanca" draggable="true" onclick="if(podeExecutarCliqueDashboard(event)) nav('relatorios')" title="Ver evolução da taxa de poupança em Relatórios">
+    <div class="metric ${taxaMesAtual>=20?'m-ok':taxaMesAtual>=0?'m-info':'m-bad'} dash-clickable" id="kpi-taxa-poupanca" draggable="false" onclick="if(podeExecutarCliqueDashboard(event)) nav('relatorios')" title="Ver evolução da taxa de poupança em Relatórios">
       <div class="metric-top"><div class="metric-label" title="Taxa de poupança">Taxa de poupança</div><div class="metric-icon ${taxaMesAtual>=20?'mi-ok':taxaMesAtual>=0?'mi-info':'mi-bad'}"><i class="ti ti-coin"></i></div></div>
       <div class="metric-value valor-sensivel ${classeTaxaPoupanca(taxaMesAtual)}" title="${valTaxa}">${valTaxa}</div>
       <div class="metric-sub" title="${taxaMesAtual === null ? 'sem receita neste mês' : 'mês anterior: ' + fmtPct(taxaMesAnterior) + ' · ref.: 20%'}">${taxaMesAtual === null ? 'sem receita neste mês' : 'mês anterior: ' + fmtPct(taxaMesAnterior) + ' · ref.: 20%'}</div>
@@ -3417,8 +4889,8 @@ function renderDashboard() {
   } else if (!(STATE.config && STATE.config.modoViagem && STATE.config.modoViagem.ativo) && despesasMes > 0) {
     const mesPassadoKey = mesesDoisUltimos[0];
     const despMesPassado = STATE.lancamentos
-      .filter(l => !l.ehOperacaoTecnica && !ehLancamentoPagamentoFatura(l) && !isLancamentoTransferencia(l) && (l.tipo === 'despesa' || ehEstornoCartao(l)) && mesCompetenciaLancamento(l) === mesPassadoKey)
-      .reduce((s, l) => s + (ehEstornoCartao(l) ? -l.valor : l.valor), 0);
+      .filter(l => !l.ehOperacaoTecnica && !ehLancamentoPagamentoFatura(l) && !isLancamentoTransferencia(l) && (l.tipo === 'despesa' || ehAbatimentoDespesa(l)) && mesCompetenciaLancamento(l) === mesPassadoKey)
+      .reduce((s, l) => s + (ehAbatimentoDespesa(l) ? -l.valor : l.valor), 0);
     if (despMesPassado > 0 && despesasMes > despMesPassado * 1.15) {
       const altaPct = (((despesasMes - despMesPassado) / despMesPassado) * 100).toFixed(0);
       insights.push({
@@ -3444,14 +4916,20 @@ function renderDashboard() {
       </div>`).join('');
   }
 
-  const meses = ultimosMeses(6);
+  const chartTitleEl = document.getElementById('dash-chart-title');
+  if (chartTitleEl) {
+    chartTitleEl.textContent = ehMesRealAtual
+      ? 'Receitas x despesas — últimos 6 meses'
+      : `Receitas x despesas — 6 meses até ${rotuloMesCurto}`;
+  }
+  const meses = obterUltimosMesesAte(mesAtual, 6);
   const somaPorMes = {};
   meses.forEach(m => somaPorMes[m] = { receita: 0, despesa: 0 });
   STATE.lancamentos.forEach(l => {
     if (l.ehOperacaoTecnica || ehLancamentoPagamentoFatura(l) || isLancamentoTransferencia(l)) return;
     const m = mesCompetenciaLancamento(l);
     if (!somaPorMes[m]) return;
-    if (ehEstornoCartao(l)) {
+    if (ehAbatimentoDespesa(l)) {
       somaPorMes[m].despesa = Math.round((somaPorMes[m].despesa - l.valor) * 100) / 100;
     } else if (l.tipo === 'receita' || l.tipo === 'despesa') {
       somaPorMes[m][l.tipo] = Math.round((somaPorMes[m][l.tipo] + l.valor) * 100) / 100;
@@ -3515,12 +4993,20 @@ function renderDashboard() {
     });
   }
 
+  const ultimosTitleEl = document.getElementById('dash-ultimos-title');
+  if (ultimosTitleEl) {
+    ultimosTitleEl.textContent = ehMesRealAtual
+      ? 'Últimos lançamentos'
+      : `Lançamentos de ${rotuloMesCurto}`;
+  }
   const ultimos = [...STATE.lancamentos]
-    .filter(l => (l.data || '') <= hojeLocalISO())
+    .filter(l => ehMesRealAtual
+      ? (l.data || '') <= hojeLocalISO()
+      : (mesCompetenciaLancamento(l) === mesAtual || String(l.data || '').slice(0, 7) === mesAtual))
     .sort((a,b) => (b.data||'').localeCompare(a.data||''))
     .slice(0,8);
   document.getElementById('dash-ultimos').innerHTML = ultimos.length ? ultimos.map(linhaLancamento).join('') :
-    `<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:2rem 0">Nenhum lançamento ainda.</td></tr>`;
+    `<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:2rem 0">${ehMesRealAtual ? 'Nenhum lançamento ainda.' : `Nenhum lançamento encontrado em ${escHtml(rotuloMesCurto)}.`}</td></tr>`;
 
   const pendentes = STATE.lancamentos.filter(l => !estaPago(l)).sort((a,b) => (a.data||'').localeCompare(b.data||''));
   const cardPendentes = document.getElementById('dash-pendentes-card');
@@ -3692,8 +5178,9 @@ function renderDashboard() {
 
   // WIDGETS DE GESTÃO PATRIMONIAL & SEGURANÇA
   renderWidgetReembolsos();
-  renderWidgetTop3Categorias();
-  renderAntiMetasWidget();
+  renderWidgetTop3Categorias(mesAtual);
+  renderAntiMetasWidget(mesAtual);
+  aplicarLayoutDashboard();
   inicializarEfeito3DCartoes();
   alternarEstadoCarregamento(false);
 }
@@ -4059,12 +5546,22 @@ function badgeParcelaHTML(l) {
   return `<span class="badge badge-parcela">${l.parcelaAtual}/${l.parcelaTotal}</span>`;
 }
 function badgeEstornoCartaoHTML(l) {
-  if (!ehEstornoCartao(l)) return '';
-  return ' <span class="badge badge-receita" style="font-size:10px;padding:1px 6px;vertical-align:middle" title="Estorno / crédito que abate a fatura do cartão"><i class="ti ti-arrow-back-up" style="font-size:11px;margin-right:2px"></i>Estorno</span>';
+  if (ehEstornoCartao(l)) {
+    return ' <span class="badge badge-receita" style="font-size:10px;padding:1px 6px;vertical-align:middle" title="Estorno / crédito que abate a fatura do cartão"><i class="ti ti-arrow-back-up" style="font-size:11px;margin-right:2px"></i>Estorno</span>';
+  }
+  if (ehEstornoBancario(l)) {
+    return ' <span class="badge badge-receita" style="font-size:10px;padding:1px 6px;vertical-align:middle" title="Estorno bancário de tarifa/juros (abate a despesa na categoria correspondente e credita a conta)"><i class="ti ti-arrow-back-up" style="font-size:11px;margin-right:2px"></i>Estorno</span>';
+  }
+  if (ehDevolucaoPix(l)) {
+    return ' <span class="badge badge-receita" style="font-size:10px;padding:1px 6px;vertical-align:middle" title="Devolução de Pix (abate a despesa na categoria correspondente e credita a conta)"><i class="ti ti-arrow-back-up" style="font-size:11px;margin-right:2px"></i>Devolução</span>';
+  }
+  return '';
 }
 function badgeValorHTML(l) {
   if (isLancamentoTransferencia(l)) return `<span class="badge badge-transfer"><i class="ti ti-transfer" style="font-size:10px"></i> ${toBRL(l.valor)}</span>`;
   if (ehEstornoCartao(l)) return `<span class="badge badge-receita" title="Crédito/Estorno no cartão (abate a fatura)">+ ${toBRL(l.valor)}</span>`;
+  if (ehEstornoBancario(l)) return `<span class="badge badge-receita" title="Estorno bancário de encargos (abate a despesa e credita a conta)">+ ${toBRL(l.valor)}</span>`;
+  if (ehDevolucaoPix(l)) return `<span class="badge badge-receita" title="Devolução de Pix (abate a despesa e credita a conta)">+ ${toBRL(l.valor)}</span>`;
   return `<span class="badge ${l.tipo==='receita'?'badge-receita':'badge-despesa'}">${l.tipo==='receita'?'+':'-'} ${toBRL(l.valor)}</span>`;
 }
 function comprovanteIconHTML(l) {
@@ -4313,8 +5810,8 @@ function renderLancamentos(opcoes) {
 
   const resumoTag = document.getElementById('tag-resumo');
   if (tagFiltro) {
-    const gastos = Math.max(0, lista.filter(l => (l.tipo === 'despesa' || ehEstornoCartao(l)) && !l.ehOperacaoTecnica && !isLancamentoTransferencia(l)).reduce((s,l) => s + (ehEstornoCartao(l) ? -l.valor : l.valor), 0));
-    const entradas = lista.filter(l => l.tipo === 'receita' && !ehEstornoCartao(l) && !l.ehOperacaoTecnica && !isLancamentoTransferencia(l)).reduce((s,l) => s + l.valor, 0);
+    const gastos = Math.max(0, lista.filter(l => (l.tipo === 'despesa' || ehAbatimentoDespesa(l)) && !l.ehOperacaoTecnica && !isLancamentoTransferencia(l)).reduce((s,l) => s + (ehAbatimentoDespesa(l) ? -l.valor : l.valor), 0));
+    const entradas = lista.filter(l => l.tipo === 'receita' && !ehAbatimentoDespesa(l) && !l.ehOperacaoTecnica && !isLancamentoTransferencia(l)).reduce((s,l) => s + l.valor, 0);
     const cats = gastosPorCategoria(lista).slice(0, 4).map(([c, v]) => `${escHtml(c)}: ${toBRL(v)}`).join(' · ');
     resumoTag.style.display = '';
     resumoTag.innerHTML = `<i class="ti ti-tag" style="flex-shrink:0"></i><div><strong>#${escHtml(tagFiltro)}</strong> — gasto total ${toBRL(gastos)}${entradas ? ` · entradas ${toBRL(entradas)}` : ''} · ${lista.length} lançamento(s)${cats ? `<br><span style="font-weight:400">Por categoria: ${cats}</span>` : ''}</div>`;
@@ -6263,6 +7760,7 @@ function renderBlocoCategoriaMacroConfig(c) {
 }
 function renderConfig() {
   normalizarHierarquiaCategorias();
+  if (typeof renderBibliotecaTemas === 'function') renderBibliotecaTemas();
   popularMacroPaiConfigSelect();
   const despesa = STATE.categorias.filter(c => c.tipo === 'despesa');
   const receita = STATE.categorias.filter(c => c.tipo === 'receita');
@@ -7434,7 +8932,7 @@ function receitasDespesasDoMes(mesKey) {
   let receitas = 0, despesas = 0;
   STATE.lancamentos.forEach(l => {
     if (l.ehOperacaoTecnica || isLancamentoTransferencia(l) || ehLancamentoPagamentoFatura(l) || mesCompetenciaLancamento(l) !== mesKey) return;
-    if (ehEstornoCartao(l)) despesas -= l.valor;
+    if (ehAbatimentoDespesa(l)) despesas -= l.valor;
     else if (l.tipo === 'receita') receitas += l.valor;
     else despesas += l.valor;
   });
@@ -7571,8 +9069,8 @@ function obterCompetenciaFaturaDashboard(nomeCartao, diaFechamento, dataRefISO) 
 function gastosPorMacroESubcategoria(lista) {
   const somaMacro = {};
   const subMap = {};
-  lista.filter(l => (l.tipo === 'despesa' || ehEstornoCartao(l)) && !l.ehOperacaoTecnica && !isLancamentoTransferencia(l) && !ehLancamentoPagamentoFatura(l) && !(l.ehReembolsavel && l.reembolsado)).forEach(l => {
-    const delta = (ehEstornoCartao(l) ? -1 : 1) * (Number(l.valor) || 0);
+  lista.filter(l => (l.tipo === 'despesa' || ehAbatimentoDespesa(l)) && !l.ehOperacaoTecnica && !isLancamentoTransferencia(l) && !ehLancamentoPagamentoFatura(l) && !(l.ehReembolsavel && l.reembolsado)).forEach(l => {
+    const delta = (ehAbatimentoDespesa(l) ? -1 : 1) * (Number(l.valor) || 0);
     const { macro, sub } = extrairMacroESubcategoria(l.categoria);
     somaMacro[macro] = Math.round(((somaMacro[macro] || 0) + delta) * 100) / 100;
     if (!subMap[macro]) subMap[macro] = {};
@@ -8323,7 +9821,7 @@ function calcularSaldoDisponivelGeral(mesAnoLimite) {
 
     const mesLanc = mesCompetenciaLancamento(l);
     const valor = Number(l.valor) || 0;
-    const ehEstorno = ehEstornoCartao(l);
+    const ehEstorno = ehAbatimentoDespesa(l);
     if (!mesLanc || mesLanc <= mesLimite) {
       if (ehEstorno) totalDespesas -= valor;
       else if (l.tipo === 'receita') totalReceitas += valor;
@@ -8868,11 +10366,11 @@ function renderRelatorios() {
     (!hashtagFiltro || lancamentoTemHashtag(l, hashtagFiltro))
   );
 
-  const receitas = doPeriodo.filter(l => l.tipo==='receita' && !ehEstornoCartao(l) && !l.ehOperacaoTecnica && !ehLancamentoPagamentoFatura(l) && !isLancamentoTransferencia(l)).reduce((s,l)=>s+l.valor,0);
+  const receitas = doPeriodo.filter(l => l.tipo==='receita' && !ehAbatimentoDespesa(l) && !l.ehOperacaoTecnica && !ehLancamentoPagamentoFatura(l) && !isLancamentoTransferencia(l)).reduce((s,l)=>s+l.valor,0);
   const despesas = Math.round(
     doPeriodo
-      .filter(l => (l.tipo==='despesa' || ehEstornoCartao(l)) && !l.ehOperacaoTecnica && !ehLancamentoPagamentoFatura(l) && !isLancamentoTransferencia(l))
-      .reduce((s,l) => s + (ehEstornoCartao(l) ? -l.valor : l.valor), 0) * 100
+      .filter(l => (l.tipo==='despesa' || ehAbatimentoDespesa(l)) && !l.ehOperacaoTecnica && !ehLancamentoPagamentoFatura(l) && !isLancamentoTransferencia(l))
+      .reduce((s,l) => s + (ehAbatimentoDespesa(l) ? -l.valor : l.valor), 0) * 100
   ) / 100;
   const subPeriodo = `últimos ${numMeses} meses${hashtagFiltro ? ' · #' + hashtagFiltro : ''}`;
   document.getElementById('rel-kpis').innerHTML = `
@@ -8893,7 +10391,7 @@ function renderRelatorios() {
     STATE.lancamentos.forEach(l => {
       if (l.ehOperacaoTecnica || isLancamentoTransferencia(l) || ehLancamentoPagamentoFatura(l) || !lancamentoTemHashtag(l, hashtagFiltro)) return;
       if (mesCompetenciaLancamento(l) !== mesKey) return;
-      if (ehEstornoCartao(l)) desp -= l.valor;
+      if (ehAbatimentoDespesa(l)) desp -= l.valor;
       else if (l.tipo === 'receita') rec += l.valor;
       else desp += l.valor;
     });
@@ -9052,11 +10550,11 @@ function renderRelatorios() {
   const gastosMesAnterior = {};
   const subGastosMesAtual = {};
   STATE.lancamentos.forEach(l => {
-    if ((l.tipo !== 'despesa' && !ehEstornoCartao(l)) || l.ehOperacaoTecnica || ehLancamentoPagamentoFatura(l) || isLancamentoTransferencia(l)) return;
+    if ((l.tipo !== 'despesa' && !ehAbatimentoDespesa(l)) || l.ehOperacaoTecnica || ehLancamentoPagamentoFatura(l) || isLancamentoTransferencia(l)) return;
     if (hashtagFiltro && !lancamentoTemHashtag(l, hashtagFiltro)) return;
     const m = mesCompetenciaLancamento(l);
     const { macro: cat, sub } = extrairMacroESubcategoria(l.categoria);
-    const delta = (ehEstornoCartao(l) ? -1 : 1) * l.valor;
+    const delta = (ehAbatimentoDespesa(l) ? -1 : 1) * l.valor;
     if (m === mesAtual) {
       gastosMesAtual[cat] = Math.round(((gastosMesAtual[cat] || 0) + delta) * 100) / 100;
       if (!subGastosMesAtual[cat]) subGastosMesAtual[cat] = {};
@@ -10571,9 +12069,12 @@ async function processarRestauracaoBackup(textoJson) {
             STATE.tombstonesCerebro = { categorias: {}, regras: {}, memoria: {} };
           }
           if (!Array.isArray(STATE.receitasFixas)) STATE.receitasFixas = [];
+          normalizarHierarquiaCategorias();
+          normalizarTitularesContas();
+          if (typeof normalizarTombstonesCerebro === 'function') normalizarTombstonesCerebro();
+          garantirCategoriaTarifasEJuros();
           normalizarRegrasCategoria();
           if (typeof normalizarMemoriaCategorias === 'function') normalizarMemoriaCategorias();
-          if (typeof normalizarTombstonesCerebro === 'function') normalizarTombstonesCerebro();
           if (pastaBackupAtual && !STATE.config.pastaBackup) {
             STATE.config.pastaBackup = pastaBackupAtual;
           }
@@ -11132,6 +12633,9 @@ function mesclarLinhasNaBase(linhas, mapa, modoSincronizacaoTotal) {
   if (typeof neutralizarParesPixNoCredito === 'function') {
     neutralizarParesPixNoCredito(STATE.lancamentos);
   }
+  if (typeof neutralizarOperacoesTecnicasQuitaDivida === 'function') {
+    neutralizarOperacoesTecnicasQuitaDivida(STATE.lancamentos, false);
+  }
   corrigirFaturasPresas();
   recalcularLimitesCartoes();
 
@@ -11213,7 +12717,7 @@ function calcularBalancoRealMesWizard(mesKey) {
     if (l.ehOperacaoTecnica || isLancamentoTransferencia(l) || ehLancamentoPagamentoFatura(l) || l.ehMovimentoCofre) return;
     if (mesCompetenciaLancamento(l) !== mesKey) return;
     if (!estaPago(l)) return;
-    if (ehEstornoCartao(l)) despesasEfetivadas -= (Number(l.valor) || 0);
+    if (ehAbatimentoDespesa(l)) despesasEfetivadas -= (Number(l.valor) || 0);
     else if (l.tipo === 'receita') receitasEfetivadas += (Number(l.valor) || 0);
     else despesasEfetivadas += (Number(l.valor) || 0);
   });
@@ -14435,20 +15939,110 @@ function detectarTransferenciasNoLoteImportacao(itensRevisao) {
   itensRevisao.forEach((tx) => {
     if (tx) {
       if (!tx.direcaoOriginal) tx.direcaoOriginal = tx.tipo === 'receita' ? 'receita' : 'despesa';
+      const ehTransfTitular = !tx.ehPagamentoFaturaDetectado
+        && !ehLancamentoPagamentoFatura(tx)
+        && ehTransferenciaEntreTitulares(tx);
       const ehTransfPrevia = !tx.ehPagamentoFaturaDetectado
         && !ehLancamentoPagamentoFatura(tx)
-        && (tx.tipoRevisao === 'transferencia' || isLancamentoTransferencia(tx));
+        && (tx.tipoRevisao === 'transferencia' || isLancamentoTransferencia(tx) || ehTransfTitular);
       if (ehTransfPrevia) {
         tx.ehTransferencia = true;
         tx.isTransferencia = true;
         tx.tipoRevisao = 'transferencia';
         tx.categoria = 'Transferência';
+        if (ehTransfTitular && !tx.transferenciaMotivo) {
+          tx.transferenciaMotivo = 'Transferência interna entre titulares';
+        }
+        const inferida = inferirContaContraparteTransferenciaImportada(tx, tx.contaDestino || tx.accountName);
+        if (inferida) {
+          tx.contaContraparte = inferida;
+        } else if (tx.contaContraparte === '__SEM_CONTRAPARTE__') {
+          tx.contaContraparte = '';
+        }
       } else if (!tx.tipoRevisao) {
         tx.tipoRevisao = tx.direcaoOriginal;
       }
       tx._transferenciaAvaliada = true;
     }
   });
+}
+
+function inferirContaContraparteTransferenciaImportada(tx, contaLinhaAtual) {
+  if (!tx || typeof tx !== 'object') return '';
+  const contaAtualLimpa = extrairNomeLimpoDestinoImportacao(contaLinhaAtual || tx.contaDestino || tx.accountName || '').toLowerCase();
+  const contasBancariasOutras = (STATE.contas || []).filter(
+    c => c && c.tipo !== 'cartao' && c.nome && c.nome.trim().toLowerCase() !== contaAtualLimpa
+  );
+  if (!contasBancariasOutras.length) return '';
+
+  const atualContra = String(tx.contaContraparte || '').trim();
+  if (atualContra && atualContra !== '__SEM_CONTRAPARTE__') {
+    const contraLimpa = extrairNomeLimpoDestinoImportacao(atualContra).toLowerCase();
+    if (contraLimpa && contraLimpa !== contaAtualLimpa) {
+      return atualContra;
+    }
+  }
+
+  const descNorm = normalizarTextoSemAcento(tx.descricaoOriginal || tx.descricao || tx.memo || '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // 1) Verifica se a descrição cita um titular configurado que possua APENAS 1 conta bancária distinta cadastrada
+  const titulares = (Array.isArray(STATE.titularesContas) && STATE.titularesContas.length > 0)
+    ? STATE.titularesContas
+    : TITULARES_CONTAS_PADRAO;
+  if (descNorm) {
+    const padraoDesc = ` ${descNorm} `;
+    for (let i = 0; i < titulares.length; i += 1) {
+      const titNorm = normalizarTextoSemAcento(titulares[i])
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const palavras = titNorm.split(' ').filter(Boolean);
+      if (palavras.length < 2) continue;
+      const alvos = [titNorm];
+      if (palavras.length >= 3) alvos.push(palavras.slice(0, 3).join(' '));
+      if (!alvos.some(a => padraoDesc.includes(` ${a} `))) continue;
+
+      const primeiroNome = palavras[0];
+      const reNome = new RegExp(`\\b${escaparRegexAutoCat(primeiroNome)}\\b`, 'i');
+      const contasDoTitular = contasBancariasOutras.filter(c => reNome.test(normalizarTextoSemAcento(c.nome)));
+      if (contasDoTitular.length === 1) {
+        return contasDoTitular[0].nome;
+      }
+      // Se o titular possui 2+ contas bancárias (ex.: Pedro tem Santander/Nubank/Inter), tenta desambiguar se houver nome de banco explícito
+      if (contasDoTitular.length > 1) {
+        const metaBanco = normalizarTextoSemAcento((tx.pluggyMeta && tx.pluggyMeta.merchantName) || '');
+        const textoBusca = `${descNorm} ${metaBanco}`.trim();
+        const bancosConhecidos = ['santander', 'nubank', 'inter', 'itau', 'bradesco', 'btg', 'c6', 'caixa', 'bb', 'sicoob', 'sicredi', 'picpay', 'mercado pago', 'pagbank'];
+        const bancoCitado = bancosConhecidos.find(b => new RegExp(`\\b${escaparRegexAutoCat(b)}\\b`, 'i').test(textoBusca));
+        if (bancoCitado) {
+          const reBanco = new RegExp(`\\b${escaparRegexAutoCat(bancoCitado)}\\b`, 'i');
+          const exatas = contasDoTitular.filter(c => reBanco.test(normalizarTextoSemAcento(c.nome)));
+          if (exatas.length === 1) return exatas[0].nome;
+        }
+        return '';
+      }
+    }
+  }
+
+  // 2) Tenta compatibilidade direta com pluggyMeta.merchantName se apontar de forma única para 1 conta cadastrada
+  const merchantMeta = normalizarTextoSemAcento((tx.pluggyMeta && tx.pluggyMeta.merchantName) || '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (merchantMeta && merchantMeta.length >= 3) {
+    const matchesMeta = contasBancariasOutras.filter(c => {
+      const cNorm = normalizarTextoSemAcento(c.nome).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+      return cNorm && (cNorm.includes(merchantMeta) || merchantMeta.includes(cNorm));
+    });
+    if (matchesMeta.length === 1) {
+      return matchesMeta[0].nome;
+    }
+  }
+
+  return '';
 }
 
 function construirOptionsContraparteTransferenciaHTML(valorSelecionado, contaLinhaAtual) {
@@ -14458,7 +16052,10 @@ function construirOptionsContraparteTransferenciaHTML(valorSelecionado, contaLin
   const contasBancarias = contas.filter(c => c && c.tipo !== 'cartao' && c.nome && c.nome.toLowerCase() !== contaAtualLimpa);
   const cartoes = contas.filter(c => c && c.tipo === 'cartao' && c.nome && c.nome.toLowerCase() !== contaAtualLimpa);
 
-  const valAtual = String(valorSelecionado || '').trim();
+  let valAtual = String(valorSelecionado || '').trim();
+  if (valAtual && extrairNomeLimpoDestinoImportacao(valAtual).toLowerCase() === contaAtualLimpa) {
+    valAtual = '';
+  }
   const valNormCriar = valAtual.startsWith('__CRIAR_CONTA__:') ? extrairNomeLimpoDestinoImportacao(valAtual) : '';
   const jaTemNoState = valNormCriar && contasBancarias.some(c => c.nome.toLowerCase() === valNormCriar.toLowerCase());
 
@@ -14474,7 +16071,7 @@ function construirOptionsContraparteTransferenciaHTML(valorSelecionado, contaLin
     `<option value="${escHtml(c.nome)}"${c.nome === valAtual ? ' selected' : ''}>💳 ${escHtml(c.nome)} (Cartão)</option>`
   )).join('');
 
-  let html = `<option value=""${(!valAtual || valAtual === '__SEM_CONTRAPARTE__') ? ' selected' : ''}>-- Selecione a conta de contrapartida --</option>`;
+  let html = `<option value=""${(!valAtual || valAtual === '__SEM_CONTRAPARTE__') ? ' selected' : ''}>Automática (extrato separado)</option>`;
   if (opcoesBancos || opCriar) {
     html += `<optgroup label="Contas Bancárias">${opcoesBancos}${opCriar}</optgroup>`;
   }
@@ -14638,8 +16235,15 @@ function processarNovasTransacoes(transacoesBrutas, origem = 'OFX', opcoesExtras
       const ehRepassePixCredito = !ehCartaoCredito && !ehPagamentoFaturaDetectado
         && typeof ehOperacaoTecnicaPixCredito === 'function'
         && ehOperacaoTecnicaPixCredito({ tipo, trnType, accountType, ehCartaoCredito, descricao: memo, descricaoOriginal: memo, memo });
+      const ehQuitaTecnica = !ehCartaoCredito && !ehPagamentoFaturaDetectado && !ehRepassePixCredito
+        && typeof ehOperacaoTecnicaQuitaDivida === 'function'
+        && ehOperacaoTecnicaQuitaDivida({ tipo, trnType, accountType, ehCartaoCredito, descricao: memo, descricaoOriginal: memo, memo });
+      const ehOpTecnicaPluggy = ehRepassePixCredito || ehQuitaTecnica;
+      const ehTransfEntreTitularesPluggy = !ehCartaoCredito && !ehPagamentoFaturaDetectado && !ehOpTecnicaPluggy
+        && typeof ehTransferenciaEntreTitulares === 'function'
+        && ehTransferenciaEntreTitulares({ tipo, accountType, ehCartaoCredito, descricao: memo, descricaoOriginal: memo, memo, pluggyMeta: pluggyMetaCompacto });
 
-      const resClassPluggy = (!ehPagamentoFaturaDetectado && !ehRepassePixCredito && typeof autoClassificarLancamento === 'function')
+      const resClassPluggy = (!ehPagamentoFaturaDetectado && !ehOpTecnicaPluggy && !ehTransfEntreTitularesPluggy && typeof autoClassificarLancamento === 'function')
         ? autoClassificarLancamento(
             {
               tipo,
@@ -14662,7 +16266,11 @@ function processarNovasTransacoes(transacoesBrutas, origem = 'OFX', opcoesExtras
         ? 'Transferência/Pagamento de Fatura'
         : (ehRepassePixCredito
           ? 'PIX no Crédito (Repasse)'
-          : ((resClassPluggy && resClassPluggy.categoriaCompleta) || CATEGORIA_A_CLASSIFICAR));
+          : (ehQuitaTecnica
+            ? CATEGORIA_OPERACAO_TECNICA_QUITA
+            : (ehTransfEntreTitularesPluggy
+              ? 'Transferência'
+              : ((resClassPluggy && resClassPluggy.categoriaCompleta) || CATEGORIA_A_CLASSIFICAR))));
 
       normalizadas.push({
         id: uniqueId,
@@ -14682,13 +16290,17 @@ function processarNovasTransacoes(transacoesBrutas, origem = 'OFX', opcoesExtras
         categoria,
         classificacaoOrigem: ehPagamentoFaturaDetectado
           ? 'pluggy'
-          : (ehRepassePixCredito ? 'tecnico' : ((resClassPluggy && resClassPluggy.origem) || 'pendente')),
+          : (ehOpTecnicaPluggy ? 'tecnico' : (ehTransfEntreTitularesPluggy ? 'transferencia' : ((resClassPluggy && resClassPluggy.origem) || 'pendente'))),
         classificacaoRegraId: (resClassPluggy && resClassPluggy.regraId) || null,
         tagSugerida: (resClassPluggy && resClassPluggy.tag) || '',
         apelidoSugerido: (resClassPluggy && resClassPluggy.apelidoDescricao) || '',
         rawCategory: String(catFonte || ''),
         pluggyMeta: pluggyMetaCompacto,
-        ehOperacaoTecnica: ehRepassePixCredito ? true : undefined,
+        ehOperacaoTecnica: ehOpTecnicaPluggy ? true : undefined,
+        ehTransferencia: ehTransfEntreTitularesPluggy ? true : undefined,
+        isTransferencia: ehTransfEntreTitularesPluggy ? true : undefined,
+        tipoRevisao: ehTransfEntreTitularesPluggy ? 'transferencia' : undefined,
+        transferenciaMotivo: ehTransfEntreTitularesPluggy ? 'Transferência interna entre titulares' : undefined,
         accountId,
         accountName,
         accountType,
@@ -14847,6 +16459,9 @@ function processarNovasTransacoes(transacoesBrutas, origem = 'OFX', opcoesExtras
 
   if (typeof neutralizarParesPixNoCredito === 'function') {
     neutralizarParesPixNoCredito(transacoesProcessadas, STATE.lancamentos);
+  }
+  if (typeof neutralizarOperacoesTecnicasQuitaDivida === 'function') {
+    neutralizarOperacoesTecnicasQuitaDivida(transacoesProcessadas, false);
   }
   detectarTransferenciasNoLoteImportacao(transacoesProcessadas);
 
@@ -15143,16 +16758,19 @@ function atualizarResumoModalRevisaoImportacao(contaAlvo) {
         : '';
 
       blocoMapeamentoPluggy = `
-        <div class="pluggy-mapeamento-box" id="pluggy-mapeamento-contas">
-          <div class="pluggy-mapeamento-title">
-            <i class="ti ti-arrows-right-left" style="color:var(--accent)"></i>
-            <span>Mapeamento de Contas &amp; Cartões (Pluggy → COFIN)</span>
-          </div>
+        <details class="pluggy-mapeamento-box" id="pluggy-mapeamento-contas" open>
+          <summary class="pluggy-mapeamento-summary">
+            <span class="pluggy-mapeamento-title">
+              <i class="ti ti-arrows-right-left" style="color:var(--accent)"></i>
+              <span>Mapeamento de Contas &amp; Cartões (Pluggy → COFIN) · ${origens.length} conta(s)</span>
+            </span>
+            <i class="ti ti-chevron-down pluggy-mapeamento-chevron"></i>
+          </summary>
           <div class="pluggy-mapeamento-grid">
             ${linhasMapeamento}
           </div>
           ${toggleAjusteSaldoHTML}
-        </div>
+        </details>
       `;
     }
   }
@@ -15294,11 +16912,13 @@ function aoAlterarTipoRevisaoImportacao(idx, novoTipoRaw) {
   if (novoTipo === 'transferencia') {
     if (!tx.direcaoOriginal) tx.direcaoOriginal = tx.tipo === 'receita' ? 'receita' : 'despesa';
     tx.ehTransferencia = true;
+    tx.isTransferencia = true;
     tx.categoria = 'Transferência';
+    const inferida = inferirContaContraparteTransferenciaImportada(tx, tx.contaDestino || tx.accountName);
     const contraAtualLimpa = extrairNomeLimpoDestinoImportacao(tx.contaContraparte).toLowerCase();
     const contaLinhaLimpa = extrairNomeLimpoDestinoImportacao(tx.contaDestino).toLowerCase();
     if (!contraAtualLimpa || contraAtualLimpa === contaLinhaLimpa || tx.contaContraparte === '__SEM_CONTRAPARTE__') {
-      tx.contaContraparte = '';
+      tx.contaContraparte = inferida || '';
     }
     if (!tx.transferenciaMotivo) tx.transferenciaMotivo = 'Definida manualmente como Transferência';
   } else {
@@ -15440,7 +17060,7 @@ function renderListaRevisaoOFX() {
       : '';
 
     const badgeTransferencia = ehTransf
-      ? `<span class="badge badge-pluggy-transfer" style="font-size:10px" title="${escHtml(tx.transferenciaMotivo || 'Transferência entre contas próprias — não contabilizada como Receita ou Despesa')}"><i class="ti ti-transfer"></i> ${tx.ehParTransferenciaConsolidado ? 'Transferência pareada (Consolidada)' : 'Transferência'}</span>`
+      ? `<span class="badge badge-pluggy-transfer" style="font-size:10px" title="${escHtml(tx.transferenciaMotivo || 'Transferência interna entre contas próprias — não contabilizada como Receita ou Despesa')}"><i class="ti ti-transfer"></i> ${tx.ehParTransferenciaConsolidado ? 'Transferência pareada' : 'Transferência Interna'}</span>`
       : '';
 
     const badgePagFatura = tx.ehPagamentoFaturaDetectado
@@ -15463,15 +17083,21 @@ function renderListaRevisaoOFX() {
       ? `<span class="badge badge-cat" style="font-size:10px">Já importada (${rotuloId})</span>`
       : '<span class="badge badge-pago" style="font-size:10px">Novo</span>';
 
+    const badgeOrigemAutoCatHTML = !ehTransf && typeof badgeOrigemClassificacaoHTML === 'function'
+      ? `<span data-ofx-origem-idx="${idx}">${badgeOrigemClassificacaoHTML(tx.classificacaoOrigem || 'pendente')}</span>`
+      : '';
+
     const optsContaLinha = construirOptionsContasECartoesRevisaoHTML(destinoAtual, tx.accountType, tx.accountName);
-    const ehEstornoRevisao = (ehCredito || cfgCartaoPreview.isCartao) && tipoLinhaAtual === 'receita' && !tx.ehPagamentoFaturaNoCartao;
+    const ehEstornoRevisao = ((ehCredito || cfgCartaoPreview.isCartao) && tipoLinhaAtual === 'receita' && !tx.ehPagamentoFaturaNoCartao)
+      || (typeof ehDevolucaoPix === 'function' && ehDevolucaoPix(tx))
+      || (typeof ehEstornoBancario === 'function' && ehEstornoBancario(tx));
     const optsCat = construirOptionsCategoriasOFX(ehEstornoRevisao ? 'despesa' : (tipoLinhaAtual === 'receita' ? 'receita' : 'despesa'), tx.categoria);
     const contraparteAtual = tx.contaContraparte || '';
     const optsContraparte = ehTransf ? construirOptionsContraparteTransferenciaHTML(contraparteAtual, destinoAtual) : '';
-    const rotuloContraparte = direcaoLinha === 'despesa' ? 'Para (Conta Destino):' : 'De (Conta Origem):';
-    const colunaDireitaHTML = ehTransf
+    const rotuloContraparte = direcaoLinha === 'despesa' ? 'Contrapartida (Destino):' : 'Contrapartida (Origem):';
+    const controleClassificacaoHTML = ehTransf
       ? `
-        <div class="ofx-revisao-contraparte-wrap">
+        <div class="ofx-revisao-ctrl-field ofx-revisao-contraparte-wrap">
           <span class="ofx-revisao-contraparte-label">${escHtml(rotuloContraparte)}</span>
           <select
             class="ofx-revisao-contraparte-select"
@@ -15483,7 +17109,8 @@ function renderListaRevisaoOFX() {
         </div>
       `
       : `
-        <div class="ofx-revisao-cat-wrap">
+        <div class="ofx-revisao-ctrl-field ofx-revisao-cat-wrap">
+          <span class="ofx-revisao-ctrl-label">Categoria:</span>
           <select
             class="ofx-revisao-cat-select"
             data-ofx-idx="${idx}"
@@ -15491,7 +17118,6 @@ function renderListaRevisaoOFX() {
             onchange="aoAlterarCategoriaRevisaoOFX(${idx}, this.value)">
             ${optsCat}
           </select>
-          <span data-ofx-origem-idx="${idx}">${typeof badgeOrigemClassificacaoHTML === 'function' ? badgeOrigemClassificacaoHTML(tx.classificacaoOrigem || 'pendente') : ''}</span>
         </div>
       `;
 
@@ -15499,64 +17125,71 @@ function renderListaRevisaoOFX() {
     const descOrigRevisao = tx.descricaoOriginal || tx.memo || '';
     const descExibRevisaoHTML = (tx.apelidoSugerido && !ehTransf)
       ? `<span title="Original do banco: ${escHtml(descOrigRevisao)}">${escHtml(tx.apelidoSugerido)}</span><span class="ofx-revisao-apelido-pill" title="Original do banco: ${escHtml(descOrigRevisao)}"><i class="ti ti-tag"></i> Apelido</span>`
-      : escHtml(tx.memo);
+      : `<span title="${escHtml(descOrigRevisao)}">${escHtml(tx.memo)}</span>`;
 
     return `
       <div class="ofx-revisao-row${tx.ehDuplicada ? ' ofx-dup' : ''}${!estaSelecionada ? ' ofx-desmarcado' : ''}" data-ofx-row="${idx}">
-        <div class="ofx-revisao-chk-wrap">
-          <input
-            type="checkbox"
-            class="ofx-revisao-chk"
-            data-ofx-chk="${idx}"
-            aria-label="Incluir ${escHtml(tx.memo)}"
-            ${estaSelecionada ? 'checked' : ''}
-            ${tx.ehDuplicada ? 'disabled' : ''}
-            onchange="aoAlternarSelecaoRevisaoImportacao(${idx}, this.checked)">
+        <div class="ofx-revisao-floor-top">
+          <div class="ofx-revisao-chk-wrap">
+            <input
+              type="checkbox"
+              class="ofx-revisao-chk"
+              data-ofx-chk="${idx}"
+              aria-label="Incluir ${escHtml(tx.memo)}"
+              ${estaSelecionada ? 'checked' : ''}
+              ${tx.ehDuplicada ? 'disabled' : ''}
+              onchange="aoAlternarSelecaoRevisaoImportacao(${idx}, this.checked)">
+          </div>
+          <div class="ofx-revisao-data">
+            <input
+              type="date"
+              class="ofx-revisao-data-input"
+              data-ofx-data-idx="${idx}"
+              value="${escHtml(dataInputISO)}"
+              aria-label="Data para ${escHtml(tx.memo)}"
+              title="${escHtml(dataFmt)}"
+              ${tx.ehDuplicada ? 'disabled' : ''}
+              onchange="aoAlterarDataRevisaoImportacao(${idx}, this.value)">
+          </div>
+          <div class="ofx-revisao-info">
+            <div class="ofx-revisao-desc">${descExibRevisaoHTML}</div>
+            <div class="ofx-revisao-badges">
+              ${badgeMeioPagamento}
+              ${badgeTransferencia}
+              ${badgeOrigemAutoCatHTML}
+              ${badgeContaOrigem}
+              ${badgeStatus}
+              ${badgePagFatura}
+              ${badgeFaturaPreview}
+            </div>
+          </div>
+          <div class="ofx-revisao-val valor-sensivel ${classeValor}">${sinal} ${escHtml(toBRL(tx.valor))}</div>
         </div>
-        <div class="ofx-revisao-data">
-          <input
-            type="date"
-            class="ofx-revisao-data-input"
-            data-ofx-data-idx="${idx}"
-            value="${escHtml(dataInputISO)}"
-            aria-label="Data para ${escHtml(tx.memo)}"
-            title="${escHtml(dataFmt)}"
-            ${tx.ehDuplicada ? 'disabled' : ''}
-            onchange="aoAlterarDataRevisaoImportacao(${idx}, this.value)">
-        </div>
-        <div class="ofx-revisao-info">
-          <div class="ofx-revisao-desc">${descExibRevisaoHTML}</div>
-          <div class="ofx-revisao-badges">
-            ${badgeMeioPagamento}
-            ${badgeTransferencia}
-            ${badgeContaOrigem}
-            ${badgeStatus}
-            ${badgePagFatura}
-            ${badgeFaturaPreview}
+        <div class="ofx-revisao-floor-controls">
+          <div class="ofx-revisao-ctrl-field ofx-revisao-tipo-wrap">
+            <span class="ofx-revisao-ctrl-label">Tipo:</span>
+            <select
+              class="ofx-revisao-tipo-select"
+              data-ofx-tipo-idx="${idx}"
+              aria-label="Tipo para ${escHtml(tx.memo)}"
+              onchange="aoAlterarTipoRevisaoImportacao(${idx}, this.value)">
+              <option value="despesa"${tipoLinhaAtual === 'despesa' ? ' selected' : ''}>Despesa</option>
+              <option value="receita"${tipoLinhaAtual === 'receita' ? ' selected' : ''}>Receita</option>
+              <option value="transferencia"${tipoLinhaAtual === 'transferencia' ? ' selected' : ''}>⇄ Transferência</option>
+            </select>
+          </div>
+          ${controleClassificacaoHTML}
+          <div class="ofx-revisao-ctrl-field ofx-revisao-conta-wrap">
+            <span class="ofx-revisao-ctrl-label">Conta:</span>
+            <select
+              class="ofx-revisao-conta-select"
+              data-ofx-conta-idx="${idx}"
+              aria-label="Conta ou Cartão para ${escHtml(tx.memo)}"
+              onchange="aoAlterarContaLinhaRevisaoImportacao(${idx}, this.value)">
+              ${optsContaLinha}
+            </select>
           </div>
         </div>
-        <div class="ofx-revisao-val valor-sensivel ${classeValor}">${sinal} ${escHtml(toBRL(tx.valor))}</div>
-        <div class="ofx-revisao-tipo-wrap">
-          <select
-            class="ofx-revisao-tipo-select"
-            data-ofx-tipo-idx="${idx}"
-            aria-label="Tipo para ${escHtml(tx.memo)}"
-            onchange="aoAlterarTipoRevisaoImportacao(${idx}, this.value)">
-            <option value="despesa"${tipoLinhaAtual === 'despesa' ? ' selected' : ''}>Despesa</option>
-            <option value="receita"${tipoLinhaAtual === 'receita' ? ' selected' : ''}>Receita</option>
-            <option value="transferencia"${tipoLinhaAtual === 'transferencia' ? ' selected' : ''}>⇄ Transferência</option>
-          </select>
-        </div>
-        <div class="ofx-revisao-conta-wrap">
-          <select
-            class="ofx-revisao-conta-select"
-            data-ofx-conta-idx="${idx}"
-            aria-label="Conta ou Cartão para ${escHtml(tx.memo)}"
-            onchange="aoAlterarContaLinhaRevisaoImportacao(${idx}, this.value)">
-            ${optsContaLinha}
-          </select>
-        </div>
-        ${colunaDireitaHTML}
       </div>
     `;
   }).join('');
@@ -15586,12 +17219,15 @@ function criarPontaTransferenciaImportada({
 }) {
   const temId = Boolean(uniqueId);
   const orig = String(origem || 'pluggy').toLowerCase();
-  const descFinal = contraparte ? `${descricaoBase} ${seta} ${contraparte}` : descricaoBase;
+  const descBaseLimpa = String(descricaoBase || 'Transferência').trim();
+  const descFinal = (contraparte && seta) ? `${descBaseLimpa} ${seta} ${contraparte}` : descBaseLimpa;
+  const descOrigRaw = String((rawTx && (rawTx.descricaoOriginal || rawTx.memo)) || descBaseLimpa).trim();
   return {
     id: uid(),
     tipo,
     data,
     descricao: descFinal,
+    descricaoOriginal: descOrigRaw && descOrigRaw !== descFinal ? descOrigRaw : undefined,
     categoria: 'Transferência',
     conta,
     valor,
@@ -15601,8 +17237,8 @@ function criarPontaTransferenciaImportada({
     status: 'Pago/Efetivado',
     ehTransferencia: true,
     isTransferencia: true,
-    transferenciaId: grupoId,
-    transferenciaGrupo: grupoId,
+    transferenciaId: grupoId || undefined,
+    transferenciaGrupo: grupoId || undefined,
     transferenciaContraparte: contraparte || '',
     conciliado: temId,
     fitid: temId ? uniqueId : undefined,
@@ -15702,38 +17338,21 @@ async function confirmarESalvarRevisaoImportacao() {
 
   const marcarFaturasAnteriores = obterFlagMarcarFaturasAnterioresRevisao();
 
-  // Validação prévia atômica: toda linha marcada como Transferência deve possuir
-  // par completo válido (ou conta de contrapartida distinta) ANTES de gravar qualquer lançamento.
+  // Higienização prévia de transferências importadas (Pluggy/OFX):
+  // NÃO exige conta de contrapartida manual ("Automática (extrato separado)" é sempre válida).
+  // Apenas limpa automaticamente caso o usuário tenha apontado a própria conta de origem como destino.
   for (let idx = 0; idx < transacoesPendentes.length; idx += 1) {
     const tx = transacoesPendentes[idx];
-    if (!tx || tx.ehDuplicada || tx.ehParTransferenciaConsolidado || tx.selecionada === false) continue;
+    if (!tx || tx.ehDuplicada || tx.selecionada === false) continue;
     if (tx.ehPagamentoFaturaDetectado || ehLancamentoPagamentoFatura(tx)) continue;
     const isTransf = tx.tipoRevisao === 'transferencia' || isLancamentoTransferencia(tx);
     if (!isTransf) continue;
 
     const contaOrigemAtualNome = extrairNomeLimpoDestinoImportacao(tx.contaDestino || (contaPadrao && contaPadrao.nome));
-    const ehCartaoAtual = normalizarTipoContaPluggy(tx.accountType, String(_ofxRevisaoContexto.origem || '').toUpperCase()) === 'CREDIT'
-      && (STATE.contas || []).some(c => c && c.tipo === 'cartao' && c.nome.toLowerCase() === contaOrigemAtualNome.toLowerCase());
-    if (ehCartaoAtual) continue;
-
-    const direcaoPre = tx.direcaoOriginal || (tx.tipo === 'receita' ? 'receita' : 'despesa');
-    const temConciliarValido = Boolean(tx.transferenciaConciliarLegId && (STATE.lancamentos || []).some(l => l && l.id === tx.transferenciaConciliarLegId));
-    const temExistenteValido = Boolean(tx.transferenciaExistenteId && (STATE.lancamentos || []).some(
-      l => l && l.id === tx.transferenciaExistenteId
-        && String(l.conta || '').toLowerCase() !== contaOrigemAtualNome.toLowerCase()
-        && l.tipo !== direcaoPre
-    ));
-    if (temConciliarValido || temExistenteValido) continue;
-
     const valContra = String(tx.contaContraparte || '').trim();
     const contraLimpa = extrairNomeLimpoDestinoImportacao(valContra).toLowerCase();
     if (!valContra || valContra === '__SEM_CONTRAPARTE__' || !contraLimpa || contraLimpa === contaOrigemAtualNome.toLowerCase()) {
-      if (typeof document.querySelector === 'function') {
-        const selContra = document.querySelector(`#ofx-revisao-lista .ofx-revisao-contraparte-select[data-ofx-contraparte-idx="${idx}"]`);
-        if (selContra && typeof selContra.focus === 'function') selContra.focus();
-      }
-      toast(`Selecione explicitamente a conta de contrapartida (diferente de ${contaOrigemAtualNome}) para a transferência "${tx.memo}".`, 'err');
-      return false;
+      tx.contaContraparte = '';
     }
   }
 
@@ -15790,7 +17409,7 @@ async function confirmarESalvarRevisaoImportacao() {
     if (ehTransferenciaLinha) {
       const direcao = tx.direcaoOriginal || (tx.tipo === 'receita' ? 'receita' : 'despesa');
 
-      // 1) Conciliação de ponta manual já existente na mesma conta (evita duplicar saldo e garante par completo)
+      // 1) Conciliação de ponta manual já existente na mesma conta (evita duplicar saldo sem criar espelho artificial)
       if (tx.transferenciaConciliarLegId) {
         const legAlvo = STATE.lancamentos.find(l => l && l.id === tx.transferenciaConciliarLegId);
         if (legAlvo) {
@@ -15809,37 +17428,10 @@ async function confirmarESalvarRevisaoImportacao() {
           legAlvo.status = 'Pago/Efetivado';
           legAlvo.sincronizado = false;
 
-          // Garante que a ponta oposta exista em STATE.lancamentos para manter efeito líquido ZERO no saldo global
           const pontaOpostaExist = STATE.lancamentos.find(
             l => l && l.id !== legAlvo.id && obterTransferenciaId(l) === grupoIdConcil && l.tipo !== legAlvo.tipo
           );
-          if (!pontaOpostaExist) {
-            const valContraConcil = String(legAlvo.transferenciaContraparte || tx.contaContraparte || '').trim();
-            const contaContraConcil = (valContraConcil && valContraConcil !== '__SEM_CONTRAPARTE__')
-              ? resolverOuCriarContaDestinoTransacao(valContraConcil, 'BANK', null)
-              : null;
-            if (contaContraConcil && contaContraConcil.nome.toLowerCase() !== String(legAlvo.conta || '').toLowerCase()) {
-              contasAfetadas.set(contaContraConcil.nome, contaContraConcil);
-              legAlvo.transferenciaContraparte = contaContraConcil.nome;
-              const tipoOposto = legAlvo.tipo === 'despesa' ? 'receita' : 'despesa';
-              const pontaComplementar = criarPontaTransferenciaImportada({
-                tipo: tipoOposto,
-                data: legAlvo.data || dataLanc,
-                descricaoBase: desc,
-                seta: tipoOposto === 'despesa' ? '→' : '←',
-                conta: contaContraConcil.nome,
-                contraparte: legAlvo.conta,
-                valor: Number(legAlvo.valor) || valorNorm,
-                origem: origemTx,
-                grupoId: grupoIdConcil,
-                uniqueId: '',
-                rawTx: tx,
-                tags: tagsInline
-              });
-              STATE.lancamentos.push(pontaComplementar);
-              adicionados += 1;
-            }
-          } else {
+          if (pontaOpostaExist) {
             pontaOpostaExist.ehTransferencia = true;
             pontaOpostaExist.isTransferencia = true;
             pontaOpostaExist.transferenciaId = grupoIdConcil;
@@ -15911,72 +17503,99 @@ async function confirmarESalvarRevisaoImportacao() {
         }
       }
 
-      // 3) Transferência completa em par (ponta origem + ponta destino sincronizadas com o mesmo transferenciaId)
+      // 3) Transferência no lote:
+      // - Se ambas as pontas reais vieram no mesmo lote (rawPar), grava o par real de cada extrato.
+      // - Se veio apenas a ponta deste extrato bancário (unilateral), grava APENAS esta ponta
+      //   (sem criar espelho artificial na conta destino, evitando duplicidade quando o outro extrato for importado).
       const valContraparte = String(tx.contaContraparte || '').trim();
-      const contaContraparteObj = (valContraparte && valContraparte !== '__SEM_CONTRAPARTE__')
-        ? resolverOuCriarContaDestinoTransacao(valContraparte, 'BANK', null)
+      const contraLimpaNome = extrairNomeLimpoDestinoImportacao(valContraparte);
+      const contraparteValidaNome = (valContraparte && valContraparte !== '__SEM_CONTRAPARTE__' && contraLimpaNome && contraLimpaNome.toLowerCase() !== contaDestinoTx.nome.toLowerCase())
+        ? contraLimpaNome
+        : '';
+
+      const idParRef = tx.transferenciaParId || tx.transferenciaPrincipalId || '';
+      const rawPar = idParRef
+        ? transacoesPendentes.find(p => p && p !== tx && (p.fitid === idParRef || p.id === idParRef))
         : null;
 
-      if (contaContraparteObj && contaContraparteObj.nome.toLowerCase() !== contaDestinoTx.nome.toLowerCase()) {
-        contasAfetadas.set(contaContraparteObj.nome, contaContraparteObj);
-        const grupoId = uid();
-        const idParRef = tx.transferenciaParId || tx.transferenciaPrincipalId || '';
-        const rawPar = idParRef
-          ? transacoesPendentes.find(p => p && p !== tx && (p.fitid === idParRef || p.id === idParRef))
-          : null;
-        const contaOrigemObj = direcao === 'despesa' ? contaDestinoTx : contaContraparteObj;
-        const contaDestObj = direcao === 'despesa' ? contaContraparteObj : contaDestinoTx;
-        const txSaida = direcao === 'despesa' ? tx : rawPar;
-        const txEntrada = direcao === 'receita' ? tx : rawPar;
-        const idSaida = txSaida ? String(txSaida.fitid || txSaida.id || txSaida.externalId || '').trim() : '';
-        const idEntrada = txEntrada ? String(txEntrada.fitid || txEntrada.id || txEntrada.externalId || '').trim() : '';
+      if (rawPar) {
+        const contaParObj = resolverOuCriarContaDestinoTransacao(
+          rawPar.contaDestino || valContraparte,
+          rawPar.accountType || 'BANK',
+          null
+        );
+        if (contaParObj && contaParObj.nome.toLowerCase() !== contaDestinoTx.nome.toLowerCase()) {
+          contasAfetadas.set(contaParObj.nome, contaParObj);
+          const grupoId = uid();
+          const contaOrigemObj = direcao === 'despesa' ? contaDestinoTx : contaParObj;
+          const contaDestObj = direcao === 'despesa' ? contaParObj : contaDestinoTx;
+          const txSaida = direcao === 'despesa' ? tx : rawPar;
+          const txEntrada = direcao === 'receita' ? tx : rawPar;
+          const idSaida = String(txSaida.fitid || txSaida.id || txSaida.externalId || '').trim();
+          const idEntrada = String(txEntrada.fitid || txEntrada.id || txEntrada.externalId || '').trim();
 
-        const lancSaida = criarPontaTransferenciaImportada({
-          tipo: 'despesa',
-          data: extrairDataLocalISO((txSaida && txSaida.data) || dataLanc, { contexto: { etapa: 'transferenciaSaida', grupoId } }),
-          descricaoBase: (txSaida && String(txSaida.memo || txSaida.descricao || '').trim()) || desc,
-          seta: '→',
-          conta: contaOrigemObj.nome,
-          contraparte: contaDestObj.nome,
-          valor: valorNorm,
-          origem: (txSaida && txSaida.origem) || origemTx,
-          grupoId,
-          uniqueId: idSaida,
-          rawTx: txSaida || tx,
-          tags: tagsInline
-        });
+          const lancSaida = criarPontaTransferenciaImportada({
+            tipo: 'despesa',
+            data: extrairDataLocalISO((txSaida && txSaida.data) || dataLanc, { contexto: { etapa: 'transferenciaSaida', grupoId } }),
+            descricaoBase: (txSaida && String(txSaida.memo || txSaida.descricao || '').trim()) || desc,
+            seta: '→',
+            conta: contaOrigemObj.nome,
+            contraparte: contaDestObj.nome,
+            valor: valorNorm,
+            origem: (txSaida && txSaida.origem) || origemTx,
+            grupoId,
+            uniqueId: idSaida,
+            rawTx: txSaida,
+            tags: tagsInline
+          });
 
-        const lancEntrada = criarPontaTransferenciaImportada({
-          tipo: 'receita',
-          data: extrairDataLocalISO((txEntrada && txEntrada.data) || dataLanc, { contexto: { etapa: 'transferenciaEntrada', grupoId } }),
-          descricaoBase: (txEntrada && String(txEntrada.memo || txEntrada.descricao || '').trim()) || desc,
-          seta: '←',
-          conta: contaDestObj.nome,
-          contraparte: contaOrigemObj.nome,
-          valor: valorNorm,
-          origem: (txEntrada && txEntrada.origem) || origemTx,
-          grupoId,
-          uniqueId: idEntrada,
-          rawTx: txEntrada || tx,
-          tags: tagsInline
-        });
+          const lancEntrada = criarPontaTransferenciaImportada({
+            tipo: 'receita',
+            data: extrairDataLocalISO((txEntrada && txEntrada.data) || dataLanc, { contexto: { etapa: 'transferenciaEntrada', grupoId } }),
+            descricaoBase: (txEntrada && String(txEntrada.memo || txEntrada.descricao || '').trim()) || desc,
+            seta: '←',
+            conta: contaDestObj.nome,
+            contraparte: contaOrigemObj.nome,
+            valor: valorNorm,
+            origem: (txEntrada && txEntrada.origem) || origemTx,
+            grupoId,
+            uniqueId: idEntrada,
+            rawTx: txEntrada,
+            tags: tagsInline
+          });
 
-        STATE.lancamentos.push(lancSaida);
-        STATE.lancamentos.push(lancEntrada);
-        idsExistentesGlobal.add(uniqueId);
-        if (rawPar) {
+          STATE.lancamentos.push(lancSaida);
+          STATE.lancamentos.push(lancEntrada);
+          idsExistentesGlobal.add(uniqueId);
           const parUid = String(rawPar.fitid || rawPar.id || rawPar.externalId || '').trim();
           if (parUid) {
             idsExistentesGlobal.add(parUid);
             idsConsolidadosNesteLote.add(parUid);
           }
+          adicionados += 2;
+          continue;
         }
-        adicionados += 2;
-        continue;
       }
 
-      toast(`Transferência ignorada: conta de contrapartida inválida para "${tx.memo}".`, 'err');
-      return false;
+      // Transferência unilateral vinda do extrato bancário (sem espelho artificial na conta destino)
+      const pontaUnilateral = criarPontaTransferenciaImportada({
+        tipo: direcao,
+        data: dataLanc,
+        descricaoBase: desc,
+        seta: '',
+        conta: contaDestinoTx.nome,
+        contraparte: contraparteValidaNome,
+        valor: valorNorm,
+        origem: origemTx,
+        grupoId: '',
+        uniqueId,
+        rawTx: tx,
+        tags: tagsInline
+      });
+      STATE.lancamentos.push(pontaUnilateral);
+      idsExistentesGlobal.add(uniqueId);
+      adicionados += 1;
+      continue;
     }
 
     const tipoFinal = (tx.tipoRevisao === 'receita' || tx.tipoRevisao === 'despesa') ? tx.tipoRevisao : (tx.tipo || 'despesa');
@@ -16017,7 +17636,9 @@ async function confirmarESalvarRevisaoImportacao() {
       dataCompra: ehCartao ? dataLanc : undefined,
       descricao: descFinalLanc,
       descricaoOriginal: descOrigSalvar,
-      categoria: tx.ehOperacaoTecnica ? 'PIX no Crédito (Repasse)' : categoriaFinal,
+      categoria: tx.ehOperacaoTecnica
+        ? (tx.categoria && normalizarTextoSemAcento(tx.categoria) !== 'a classificar' ? tx.categoria : CATEGORIA_PIX_CREDITO_REPASSE)
+        : categoriaFinal,
       conta: contaDestinoTx.nome,
       cartaoId: ehCartao ? (contaDestinoTx.id || undefined) : undefined,
       cartaoNome: ehCartao ? contaDestinoTx.nome : undefined,
@@ -16080,6 +17701,9 @@ async function confirmarESalvarRevisaoImportacao() {
 
   if (typeof neutralizarParesPixNoCredito === 'function') {
     neutralizarParesPixNoCredito(STATE.lancamentos);
+  }
+  if (typeof neutralizarOperacoesTecnicasQuitaDivida === 'function') {
+    neutralizarOperacoesTecnicasQuitaDivida(STATE.lancamentos, false);
   }
 
   // Liquida automaticamente faturas de meses anteriores (quando marcado) e faturas com pagamento detectado
@@ -17312,6 +18936,10 @@ const CATEGORIAS_ESTRITAS_DESPESA_NORM = new Set([
   'impostos',
   'imposto',
   'taxas',
+  'tarifas e juros',
+  'juros & multas de atraso',
+  'tarifas bancarias & anuidade',
+  'iof & encargos',
   'supermercado',
   'mercado',
   'farmacia',
@@ -17334,13 +18962,13 @@ const STOPWORDS_TOKENS_AUTOCAT = new Set([
 
 const TOKENS_MARCA_ESPECIFICA_AUTOCAT = new Set([
   'venancio', 'pacheco', 'drogasil', 'ultrafarma', 'panvel',
-  'uber', 'uberrides', 'ubereats', '99app', '99pop', '99tecnologia', 'cabify',
+  'uber', 'uberrides', 'ubereats', '99app', '99pop', '99tecnologia', 'cabify', 'lalamove',
   'ifood', 'rappi', 'aiqfome', 'zedelivery',
   'guanabara', 'prezunic', 'hortifruti', 'carrefour', 'assai', 'atacadao', 'sonda',
   'wellhub', 'gympass', 'totalpass', 'smartfit', 'bluefit',
-  'principia', 'udemy', 'alura', 'coursera', 'rocketseat', 'hotmart', 'kiwify',
+  'principia', 'udemy', 'alura', 'coursera', 'rocketseat', 'hotmart', 'kiwify', 'kalunga',
   'netflix', 'spotify', 'globoplay', 'deezer', 'openai', 'chatgpt', 'claude', 'adobe', 'canva', 'icloud',
-  'ipiranga', 'petrobras', 'veloe', 'riocard',
+  'ipiranga', 'petrobras', 'veloe', 'riocard', 'jae', 'cardif', 'cardifdobrasilseg',
   'unimed', 'sulamerica', 'fleury', 'delboni',
   'cinemark', 'kinoplex', 'cinepolis', 'sympla', 'eventim',
   'airbnb', 'booking', 'decolar', 'latam',
@@ -17348,6 +18976,25 @@ const TOKENS_MARCA_ESPECIFICA_AUTOCAT = new Set([
 ]);
 
 const DICIONARIO_PALAVRAS_CHAVE_BR = [
+  // 0. Tarifas e Juros (cobranças automáticas de banco, juros/multas de atraso, renegociação, estornos, seguros financeiros, anuidade e IOF)
+  {
+    re: /\b(juros\s+de\s+atraso(?:\s+de\s+pagamento(?:\s+de\s+pix)?)?|multa\s+de\s+atraso(?:\s+de\s+pagamento(?:\s+de\s+pix)?)?|juros\s+de\s+divida\s+encerrada|saldo\s+em\s+atraso|renegociacao\s+de\s+pendencias|juros\s+(?:de\s+)?rotativo|juros\s+(?:de\s+)?mora|multa\s+(?:de\s+)?mora|credito\s+(?:de\s+)?atraso|estorno\s+(?:de\s+)?juros|estorno\s+(?:de\s+)?multa)\b/i,
+    candidatosMacros: ['Tarifas e Juros', 'Impostos'],
+    candidatosSubs: ['Juros & Multas de Atraso'],
+    tipo: 'despesa'
+  },
+  {
+    re: /\b(tarifa\s+bancaria|tarifa\s+pacote|anuidade|estorno\s+(?:de\s+)?tarifa|cardifdobrasilseg|cardif\s+seguros|cardif)\b/i,
+    candidatosMacros: ['Tarifas e Juros', 'Impostos'],
+    candidatosSubs: ['Tarifas Bancárias & Anuidade'],
+    tipo: 'despesa'
+  },
+  {
+    re: /\b(iof|estorno\s+(?:de\s+)?iof|encargos\s+financeiros)\b/i,
+    candidatosMacros: ['Tarifas e Juros', 'Impostos'],
+    candidatosSubs: ['IOF & Encargos'],
+    tipo: 'despesa'
+  },
   // 1. Impostos / Taxas / Órgãos Públicos
   {
     re: /\b(receita\s+federal|darf|prefeitura|sefaz|cartorio|correios|inss|simples\s+nacional|das\s+mei)\b/i,
@@ -17408,13 +19055,13 @@ const DICIONARIO_PALAVRAS_CHAVE_BR = [
   },
   // 5. Transporte
   {
-    re: /\b(uber|uberrides|99app|99pop|99tecnologia|99\s*taxi|cabify)\b/i,
+    re: /\b(uber|uberrides|99app|99pop|99tecnologia|99\s*taxi|cabify|lalamove)\b/i,
     candidatosMacros: ['Transporte'],
     candidatosSubs: ['Uber / 99 / Táxi'],
     tipo: 'despesa'
   },
   {
-    re: /\b(riocard|metro|bilhete\s+unico|supervia|vlt|onibus)\b/i,
+    re: /\b(riocard|metro|bilhete\s+unico|cbd\s+bilhete\s+digital|bilhete\s+digital|jae|supervia|vlt|onibus)\b/i,
     candidatosMacros: ['Transporte'],
     candidatosSubs: ['Transporte Público'],
     tipo: 'despesa'
@@ -17464,7 +19111,7 @@ const DICIONARIO_PALAVRAS_CHAVE_BR = [
     tipo: 'despesa'
   },
   {
-    re: /\b(livraria|saraiva|leitura)\b/i,
+    re: /\b(livraria|saraiva|leitura|kalunga|copiadora)\b/i,
     candidatosMacros: ['Educação'],
     candidatosSubs: ['Livros & Material'],
     tipo: 'despesa'
@@ -17626,6 +19273,64 @@ function ehItemCartaoParaRuidoTecnico(l) {
   if (String(l.accountType || '').toUpperCase() === 'CREDIT') return true;
   if (typeof ehLancamentoCartao === 'function' && ehLancamentoCartao(l)) return true;
   return false;
+}
+
+const CATEGORIA_OPERACAO_TECNICA_QUITA = 'Operação Técnica';
+
+const PADROES_OPERACAO_TECNICA = [
+  { padrao: 'encerramento de divida', modo: 'exato_ou_prefixo' },
+  { padrao: 'pagamento de pix', modo: 'exato' },
+  { padrao: 'parcela paga contas', modo: 'exato_ou_prefixo' }
+];
+
+function ehOperacaoTecnicaQuitaDivida(l) {
+  if (!l || typeof l !== 'object') return false;
+  if (ehItemCartaoParaRuidoTecnico(l)) return false;
+  if (l.ehMovimentoCofre === true) return false;
+  if (typeof ehLancamentoPagamentoFatura === 'function' && ehLancamentoPagamentoFatura(l)) return false;
+
+  const textos = [
+    l.descricaoOriginal,
+    l.descricao,
+    l.memo
+  ].filter(Boolean);
+
+  for (let i = 0; i < textos.length; i += 1) {
+    const txtLimpo = normalizarTextoSemAcento(textos[i])
+      .replace(/[|*_\/:;.,()\[\]{}#@!?"'~^+=<>-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!txtLimpo) continue;
+
+    for (let j = 0; j < PADROES_OPERACAO_TECNICA.length; j += 1) {
+      const regra = PADROES_OPERACAO_TECNICA[j];
+      if (regra.modo === 'exato') {
+        if (txtLimpo === regra.padrao) return true;
+      } else if (txtLimpo === regra.padrao || txtLimpo.startsWith(`${regra.padrao} `)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function neutralizarOperacoesTecnicasQuitaDivida(listaAlvo, simular = false) {
+  const lista = Array.isArray(listaAlvo) ? listaAlvo : [];
+  let neutralizadas = 0;
+  lista.forEach(item => {
+    if (!item || typeof item !== 'object' || item.ehDuplicada) return;
+    if (!ehOperacaoTecnicaQuitaDivida(item)) return;
+    const jaMarcada = item.ehOperacaoTecnica === true
+      && normalizarTextoSemAcento(item.categoria) === normalizarTextoSemAcento(CATEGORIA_OPERACAO_TECNICA_QUITA);
+    item.ehOperacaoTecnica = true;
+    item.categoria = CATEGORIA_OPERACAO_TECNICA_QUITA;
+    if ('classificacaoOrigem' in item) item.classificacaoOrigem = 'tecnico';
+    if (!jaMarcada) {
+      if (!simular && 'sincronizado' in item) item.sincronizado = false;
+      neutralizadas += 1;
+    }
+  });
+  return neutralizadas;
 }
 
 function ehOperacaoTecnicaPixCredito(lanc) {
@@ -17799,14 +19504,17 @@ function ehCategoriaValidaParaAprendizado(cat) {
   const norm = normalizarTextoSemAcento(cat);
   if (!norm) return false;
   if (norm === 'a classificar' || norm === 'outros' || norm === 'importado' || norm === 'sem categoria') return false;
-  if (norm === 'pix no credito (repasse)') return false;
+  if (norm === 'pix no credito (repasse)' || norm === 'operacao tecnica') return false;
   if (norm === 'transferencia' || norm.startsWith('transferencia ->') || norm.includes('pagamento de fatura')) return false;
   return true;
 }
 
 function obterTipoEfetivoAutoCat(lanc) {
   if (!lanc || typeof lanc !== 'object') return 'despesa';
+  if (typeof ehAbatimentoDespesa === 'function' && ehAbatimentoDespesa(lanc)) return 'despesa';
   if (typeof ehEstornoCartao === 'function' && ehEstornoCartao(lanc)) return 'despesa';
+  if (typeof ehDevolucaoPix === 'function' && ehDevolucaoPix(lanc)) return 'despesa';
+  if (typeof ehEstornoBancario === 'function' && ehEstornoBancario(lanc)) return 'despesa';
   return lanc.tipo === 'receita' ? 'receita' : 'despesa';
 }
 
@@ -17828,7 +19536,7 @@ function categoriaCompativelComTipo(categoriaNome, tipoLancamento, lancOpt) {
 
   if (!macroNorm) return false;
   if (macroNorm === 'a classificar' || macroNorm === 'outros') return true;
-  if (completoNorm === 'pix no credito (repasse)') return false;
+  if (completoNorm === 'pix no credito (repasse)' || completoNorm === 'operacao tecnica') return false;
 
   // 1) Trava de segurança semântica estrita
   if (tipoNorm === 'despesa') {
@@ -18081,11 +19789,20 @@ function normalizarDescricaoBancaria(texto) {
   // Remove prefixos de adquirentes e intermediadores bancários (pag*, ifd*, mp*, ec*, dl*, int*, ppro*, etc.)
   s = s.replace(/(^|[\s|])(?:pag|ifd|mp|ec|dl|int|pg|ppro|ebn|dlocal|mercpago|sumup|stone|cielo|rede|getnet)\s*\*\s*/gi, ' ');
 
-  // Remove prefixos/ruídos bancários comuns no Brasil (incluindo estornos/créditos em cartão)
+  // Converte separadores pipe/hífen colados (ex.: "Transferência Recebida|MARIA...", "Transferência enviada pelo Pix|...") em espaço uniforme antes da remoção de prefixos
+  s = s.replace(/\s*\|\s*/g, ' ');
+  s = s.replace(/^[\s|*:-]+/, '');
+
+  // Remove prefixos/ruídos bancários comuns no Brasil (com espaço, hífen ou pipe)
   const prefixosRuido = [
-    /\btransferencia\s+enviada\s*\|?/gi,
-    /\btransferencia\s+recebida\s*\|?/gi,
-    /\btransf\.?\s+(?:enviada|recebida)\s*\|?/gi,
+    /\btransferencia\s+enviada\s+pelo\s+pix\b/gi,
+    /\btransferencia\s+recebida\s+pelo\s+pix\b/gi,
+    /\btransferencia\s+enviada\b/gi,
+    /\btransferencia\s+recebida\b/gi,
+    /\btransf\.?\s+(?:enviada|recebida)(?:\s+pelo\s+pix)?\b/gi,
+    /\bpix\s+enviado\s+devolvido\b/gi,
+    /\bdevolucao\s+(?:de\s+)?pix\b/gi,
+    /\bestorno\s+(?:de\s+)?pix\b/gi,
     /\bpix\s+recebido(?:\s+de)?\b/gi,
     /\bpix\s+enviado(?:\s+para)?\b/gi,
     /\bpagamento\s+pix\b/gi,
@@ -18212,7 +19929,7 @@ function hidratarMemoriaDoHistorico() {
     if (ehLancamentoPagamentoFatura(l)) return;
     if (!l.categoria || ehCategoriaGenericaOuPendente(l.categoria)) return;
 
-    const tipoEfetivo = ehEstornoCartao(l) ? 'despesa' : l.tipo;
+    const tipoEfetivo = ehAbatimentoDespesa(l) ? 'despesa' : l.tipo;
     if (tipoEfetivo !== 'despesa' && tipoEfetivo !== 'receita') return;
     if (!categoriaCompativelComTipo(l.categoria, tipoEfetivo)) return;
 
@@ -18362,6 +20079,63 @@ function consultarMemoriaSilenciosa(tipo, nucleo, merchantNameOpt) {
   return null;
 }
 
+function normalizarCondicoesRegra(condicoesBrutas) {
+  if (!Array.isArray(condicoesBrutas)) return [];
+  const out = [];
+  condicoesBrutas.forEach(c => {
+    if (!c || typeof c !== 'object') return;
+    const campo = String(c.campo || '').trim();
+    const operador = String(c.operador || '').trim();
+    if (campo === 'descricao' && (operador === 'contem' || operador === 'comeca_com' || operador === 'exato')) {
+      const val = String(c.valor || '').trim();
+      if (val) out.push({ campo: 'descricao', operador, valor: val });
+    } else if (campo === 'tipo' && operador === 'igual') {
+      const val = (c.valor === 'receita' || c.valor === 'despesa') ? c.valor : '';
+      if (val) out.push({ campo: 'tipo', operador: 'igual', valor: val });
+    } else if (campo === 'valor' && (operador === 'maior_que' || operador === 'menor_que')) {
+      const num = typeof c.valor === 'number' ? c.valor : moedaToNumber(String(c.valor || ''));
+      if (Number.isFinite(num) && num >= 0) out.push({ campo: 'valor', operador, valor: Math.round(num * 100) / 100 });
+    }
+  });
+  return out;
+}
+
+function extrairCondicoesDeRegra(regra) {
+  if (!regra || typeof regra !== 'object') return [];
+  const existentes = normalizarCondicoesRegra(regra.condicoes);
+  if (existentes.length > 0) return existentes;
+  const derivadas = [];
+  if (String(regra.padrao || '').trim()) {
+    const op = (regra.modoMatch === 'exato' || regra.modoMatch === 'comeca_com') ? regra.modoMatch : 'contem';
+    derivadas.push({ campo: 'descricao', operador: op, valor: String(regra.padrao).trim() });
+  }
+  if (regra.tipo === 'despesa' || regra.tipo === 'receita') {
+    derivadas.push({ campo: 'tipo', operador: 'igual', valor: regra.tipo });
+  }
+  if (regra.valorMin !== null && regra.valorMin !== undefined && Number.isFinite(Number(regra.valorMin))) {
+    derivadas.push({ campo: 'valor', operador: 'maior_que', valor: Number(regra.valorMin) });
+  }
+  if (regra.valorMax !== null && regra.valorMax !== undefined && Number.isFinite(Number(regra.valorMax))) {
+    derivadas.push({ campo: 'valor', operador: 'menor_que', valor: Number(regra.valorMax) });
+  }
+  return derivadas;
+}
+
+function formatarCondicaoRegraTexto(cond) {
+  if (!cond) return '';
+  if (cond.campo === 'descricao') {
+    const rot = cond.operador === 'exato' ? 'Descrição exata' : (cond.operador === 'comeca_com' ? 'Começa com' : 'Contém');
+    return `${rot} "${cond.valor}"`;
+  }
+  if (cond.campo === 'tipo') {
+    return `Tipo: ${cond.valor === 'receita' ? 'Receita' : 'Despesa'}`;
+  }
+  if (cond.campo === 'valor') {
+    return cond.operador === 'maior_que' ? `Valor > ${toBRL(cond.valor)}` : `Valor < ${toBRL(cond.valor)}`;
+  }
+  return '';
+}
+
 function normalizarRegrasCategoria() {
   if (!Array.isArray(STATE.regrasCategoria)) STATE.regrasCategoria = [];
   if (!STATE.config || typeof STATE.config !== 'object') STATE.config = {};
@@ -18376,11 +20150,14 @@ function normalizarRegrasCategoria() {
       if (!macro || ehCategoriaGenericaOuPendente(macro)) return;
       STATE.regrasCategoria.push({
         id: r.id || uid(),
+        nome: '',
         ativa: true,
         prioridade: 100 + idx,
         padrao: String(r.palavraChave).trim(),
         modoMatch: 'contem',
         tipo: 'todos',
+        operadorLogico: 'AND',
+        condicoes: [],
         contaId: String(r.contaId || r.conta || '').trim(),
         valorMin: null,
         valorMax: null,
@@ -18396,12 +20173,23 @@ function normalizarRegrasCategoria() {
   }
 
   STATE.regrasCategoria = STATE.regrasCategoria
-    .filter(r => r && typeof r === 'object' && String(r.padrao || '').trim() && String(r.categoria || '').trim())
+    .filter(r => {
+      if (!r || typeof r !== 'object' || !String(r.categoria || '').trim()) return false;
+      const temPadrao = Boolean(String(r.padrao || '').trim());
+      const temConds = normalizarCondicoesRegra(r.condicoes).length > 0;
+      return temPadrao || temConds;
+    })
     .map(r => {
       const parsed = extrairMacroESubcategoria(r.categoria);
       const macro = r.subcategoria ? (parsed.temSub ? parsed.macro : String(r.categoria).trim()) : parsed.macro;
       const sub = r.subcategoria ? String(r.subcategoria).trim() : (parsed.temSub ? parsed.sub : '');
-      const modo = (r.modoMatch === 'exato' || r.modoMatch === 'comeca_com' || r.modoMatch === 'contem') ? r.modoMatch : 'contem';
+      const condicoesNorm = normalizarCondicoesRegra(r.condicoes);
+      const operadorLogico = r.operadorLogico === 'OR' ? 'OR' : 'AND';
+      const primeiraDesc = condicoesNorm.find(c => c.campo === 'descricao');
+      const padraoResolvido = String(r.padrao || '').trim() || (primeiraDesc ? primeiraDesc.valor : (String(r.nome || '').trim() || formatarCondicaoRegraTexto(condicoesNorm[0])));
+      const modo = (r.modoMatch === 'exato' || r.modoMatch === 'comeca_com' || r.modoMatch === 'contem')
+        ? r.modoMatch
+        : (primeiraDesc ? primeiraDesc.operador : 'contem');
       const tipo = (r.tipo === 'despesa' || r.tipo === 'receita' || r.tipo === 'todos') ? r.tipo : 'todos';
       const vMin = (r.valorMin !== null && r.valorMin !== undefined && r.valorMin !== '' && Number.isFinite(Number(r.valorMin))) ? Number(r.valorMin) : null;
       const vMax = (r.valorMax !== null && r.valorMax !== undefined && r.valorMax !== '' && Number.isFinite(Number(r.valorMax))) ? Number(r.valorMax) : null;
@@ -18414,11 +20202,14 @@ function normalizarRegrasCategoria() {
       const criadaEmStr = String(r.criadaEm || new Date().toISOString());
       return {
         id: String(r.id || uid()),
+        nome: String(r.nome || '').trim(),
         ativa: r.ativa !== false,
         prioridade: prio,
-        padrao: String(r.padrao).trim(),
+        padrao: padraoResolvido,
         modoMatch: modo,
         tipo,
+        operadorLogico,
+        condicoes: condicoesNorm,
         contaId: contaIdNorm,
         contaNome: contaNomeResolvido,
         valorMin: vMin,
@@ -18477,25 +20268,68 @@ function contaCorrespondeRegraAutoCat(regraContaId, lanc) {
 function regraCompativelComTravaDeTipo(regra, tipoLancamento) {
   if (!regra) return false;
   const catCompleta = montarCategoriaCompletaAutoCat(regra.categoria, regra.subcategoria);
+  if (!catCompleta) return true;
   if (tipoLancamento === 'despesa') {
     // Categorias estritamente de Receita NUNCA podem ser atribuídas a uma despesa
     return categoriaCompativelComTipo(catCompleta, 'despesa');
   }
   if (tipoLancamento === 'receita') {
-    // Exceção explícita permitida apenas quando a regra manual foi criada especificamente com tipo: 'receita'
-    if (regra.tipo === 'receita') return true;
+    // Exceção explícita permitida apenas quando a regra manual foi criada especificamente para receita
+    const temCondReceita = Array.isArray(regra.condicoes) && regra.condicoes.some(c => c && c.campo === 'tipo' && c.operador === 'igual' && c.valor === 'receita');
+    if (regra.tipo === 'receita' || temCondReceita) return true;
     return categoriaCompativelComTipo(catCompleta, 'receita');
   }
   return true;
 }
 
+function avaliarCondicaoUnicaRegra(cond, lanc, tipoLanc, descBrutaNorm, nucleo) {
+  if (!cond || typeof cond !== 'object') return false;
+  if (cond.campo === 'descricao') {
+    const padraoNorm = normalizarTextoSemAcento(cond.valor);
+    if (!padraoNorm) return false;
+    const padraoNucleo = normalizarDescricaoBancaria(cond.valor);
+    if (cond.operador === 'exato') {
+      return descBrutaNorm === padraoNorm || nucleo === padraoNorm || (Boolean(padraoNucleo) && nucleo === padraoNucleo);
+    }
+    if (cond.operador === 'comeca_com') {
+      return descBrutaNorm.startsWith(padraoNorm) || nucleo.startsWith(padraoNorm) || (Boolean(padraoNucleo) && nucleo.startsWith(padraoNucleo));
+    }
+    return descBrutaNorm.includes(padraoNorm) || nucleo.includes(padraoNorm) || (Boolean(padraoNucleo) && nucleo.includes(padraoNucleo));
+  }
+  if (cond.campo === 'tipo' && cond.operador === 'igual') {
+    return tipoLanc === cond.valor;
+  }
+  if (cond.campo === 'valor') {
+    const valorLanc = Math.abs(Number(lanc.valor) || 0);
+    const limiar = Number(cond.valor);
+    if (!Number.isFinite(limiar)) return false;
+    if (cond.operador === 'maior_que') return valorLanc > limiar;
+    if (cond.operador === 'menor_que') return valorLanc < limiar;
+  }
+  return false;
+}
+
 function avaliarRegraNoLancamento(regra, lanc, descBrutaNormOpt, nucleoOpt) {
   if (!regra || !lanc || ehLancamentoProtegidoAutoCat(lanc)) return false;
   const tipoLanc = obterTipoEfetivoAutoCat(lanc);
-  if (regra.tipo && regra.tipo !== 'todos' && regra.tipo !== tipoLanc) return false;
   if (!regraCompativelComTravaDeTipo(regra, tipoLanc)) return false;
   if (!contaCorrespondeRegraAutoCat(regra.contaId, lanc)) return false;
 
+  const descBruta = obterDescricaoBaseAutoCat(lanc);
+  const descBrutaNorm = descBrutaNormOpt !== undefined ? descBrutaNormOpt : normalizarTextoSemAcento(descBruta);
+  const nucleo = nucleoOpt !== undefined ? nucleoOpt : normalizarDescricaoBancaria(descBruta);
+
+  const condicoes = normalizarCondicoesRegra(regra.condicoes);
+  if (condicoes.length > 0) {
+    const op = regra.operadorLogico === 'OR' ? 'OR' : 'AND';
+    if (op === 'OR') {
+      return condicoes.some(c => avaliarCondicaoUnicaRegra(c, lanc, tipoLanc, descBrutaNorm, nucleo));
+    }
+    return condicoes.every(c => avaliarCondicaoUnicaRegra(c, lanc, tipoLanc, descBrutaNorm, nucleo));
+  }
+
+  // Caminho retrocompatível para regras legadas sem array `condicoes`
+  if (regra.tipo && regra.tipo !== 'todos' && regra.tipo !== tipoLanc) return false;
   const valor = Math.abs(Number(lanc.valor) || 0);
   if (regra.valorMin !== null && regra.valorMin !== undefined && valor < Number(regra.valorMin)) return false;
   if (regra.valorMax !== null && regra.valorMax !== undefined && valor > Number(regra.valorMax)) return false;
@@ -18503,10 +20337,6 @@ function avaliarRegraNoLancamento(regra, lanc, descBrutaNormOpt, nucleoOpt) {
   const padraoNorm = normalizarTextoSemAcento(regra.padrao);
   if (!padraoNorm) return false;
   const padraoNucleo = normalizarDescricaoBancaria(regra.padrao);
-
-  const descBruta = obterDescricaoBaseAutoCat(lanc);
-  const descBrutaNorm = descBrutaNormOpt !== undefined ? descBrutaNormOpt : normalizarTextoSemAcento(descBruta);
-  const nucleo = nucleoOpt !== undefined ? nucleoOpt : normalizarDescricaoBancaria(descBruta);
 
   const modo = regra.modoMatch || 'contem';
   if (modo === 'exato') {
@@ -18731,6 +20561,17 @@ function autoClassificarLancamento(lanc, opcoes = {}) {
       categoria: CATEGORIA_PIX_CREDITO_REPASSE,
       subcategoria: '',
       categoriaCompleta: CATEGORIA_PIX_CREDITO_REPASSE,
+      tag: '',
+      apelidoDescricao: '',
+      origem: 'tecnico',
+      regraId: null
+    };
+  }
+  if (ehOperacaoTecnicaQuitaDivida(lanc)) {
+    return {
+      categoria: CATEGORIA_OPERACAO_TECNICA_QUITA,
+      subcategoria: '',
+      categoriaCompleta: CATEGORIA_OPERACAO_TECNICA_QUITA,
       tag: '',
       apelidoDescricao: '',
       origem: 'tecnico',
@@ -19264,7 +21105,7 @@ function renderModalTriagemCategorias() {
   if (btnAutoTriagem) {
     const temConflitoOuRuido = (STATE.lancamentos || []).some(l => {
       if (!l || l.ehMovimentoCofre) return false;
-      if (!l.ehOperacaoTecnica && ehOperacaoTecnicaPixCredito(l)) return true;
+      if (!l.ehOperacaoTecnica && (ehOperacaoTecnicaPixCredito(l) || ehOperacaoTecnicaQuitaDivida(l))) return true;
       if (ehLancamentoProtegidoAutoCat(l) || ehCategoriaGenericaOuPendente(l.categoria)) return false;
       return !categoriaCompativelComTipo(l.categoria, obterTipoEfetivoAutoCat(l), l);
     });
@@ -19424,7 +21265,140 @@ async function aplicarTodosGruposTriagem() {
   toast(`${totalLancs} lançamento(s) classificado(s) em ${gruposAplicados} grupo(s)${regrasSalvas ? ` (${regrasSalvas} regra(s) salva(s))` : ''}!`, 'ok');
 }
 
-/* ---- 4.3 GERENCIADOR DE REGRAS + LIVE PREVIEW + REPROCESSAMENTO ---- */
+/* ---- 4.3 GERENCIADOR DE REGRAS + CONSTRUTOR DE CONDIÇÕES + LIVE PREVIEW ---- */
+let _condicoesRegraModalDraft = [];
+
+function chaveTipoCondicaoRegra(cond) {
+  if (!cond) return 'descricao_contem';
+  if (cond.campo === 'descricao') {
+    if (cond.operador === 'comeca_com') return 'descricao_comeca_com';
+    if (cond.operador === 'exato') return 'descricao_exata';
+    return 'descricao_contem';
+  }
+  if (cond.campo === 'tipo') return 'tipo_eh';
+  if (cond.campo === 'valor') {
+    return cond.operador === 'menor_que' ? 'valor_menor_que' : 'valor_maior_que';
+  }
+  return 'descricao_contem';
+}
+
+function criarCondicaoPorTipoChave(tipoChave, valorOpt) {
+  switch (tipoChave) {
+    case 'descricao_comeca_com':
+      return { campo: 'descricao', operador: 'comeca_com', valor: valorOpt !== undefined ? String(valorOpt) : '' };
+    case 'descricao_exata':
+      return { campo: 'descricao', operador: 'exato', valor: valorOpt !== undefined ? String(valorOpt) : '' };
+    case 'tipo_eh':
+      return { campo: 'tipo', operador: 'igual', valor: (valorOpt === 'receita' || valorOpt === 'despesa') ? valorOpt : 'despesa' };
+    case 'valor_maior_que':
+      return { campo: 'valor', operador: 'maior_que', valor: valorOpt !== undefined ? valorOpt : '' };
+    case 'valor_menor_que':
+      return { campo: 'valor', operador: 'menor_que', valor: valorOpt !== undefined ? valorOpt : '' };
+    case 'descricao_contem':
+    default:
+      return { campo: 'descricao', operador: 'contem', valor: valorOpt !== undefined ? String(valorOpt) : '' };
+  }
+}
+
+function definirOperadorLogicoRegraModal(op) {
+  const norm = op === 'OR' ? 'OR' : 'AND';
+  const inp = document.getElementById('regra-modal-operador');
+  if (inp) inp.value = norm;
+  const btnAnd = document.getElementById('regra-logic-and');
+  const btnOr = document.getElementById('regra-logic-or');
+  if (btnAnd) btnAnd.classList.toggle('active', norm === 'AND');
+  if (btnOr) btnOr.classList.toggle('active', norm === 'OR');
+  atualizarCategoriasModalRegra();
+  atualizarPreviewRegraModal();
+}
+
+function adicionarCondicaoRegraModal(tipoChave = 'descricao_contem', valorOpt = '') {
+  _condicoesRegraModalDraft.push(criarCondicaoPorTipoChave(tipoChave, valorOpt));
+  renderCondicoesRegraModal();
+  atualizarCategoriasModalRegra();
+  atualizarPreviewRegraModal();
+}
+
+function removerCondicaoRegraModal(idx) {
+  if (_condicoesRegraModalDraft.length <= 1) return;
+  _condicoesRegraModalDraft.splice(idx, 1);
+  renderCondicoesRegraModal();
+  atualizarCategoriasModalRegra();
+  atualizarPreviewRegraModal();
+}
+
+function alterarTipoCondicaoRegraModal(idx, novoTipoChave) {
+  if (!_condicoesRegraModalDraft[idx]) return;
+  const prev = _condicoesRegraModalDraft[idx];
+  const manterTexto = prev.campo === 'descricao' && novoTipoChave.startsWith('descricao_');
+  const manterValor = prev.campo === 'valor' && novoTipoChave.startsWith('valor_');
+  const valorPreservado = manterTexto ? prev.valor : (manterValor ? prev.valor : undefined);
+  _condicoesRegraModalDraft[idx] = criarCondicaoPorTipoChave(novoTipoChave, valorPreservado);
+  renderCondicoesRegraModal();
+  atualizarCategoriasModalRegra();
+  atualizarPreviewRegraModal();
+}
+
+function alterarValorCondicaoRegraModal(idx, valStr) {
+  if (!_condicoesRegraModalDraft[idx]) return;
+  const cond = _condicoesRegraModalDraft[idx];
+  if (cond.campo === 'valor') {
+    cond.valor = valStr;
+  } else {
+    cond.valor = String(valStr || '');
+  }
+  if (cond.campo === 'tipo') atualizarCategoriasModalRegra();
+  atualizarPreviewRegraModal();
+}
+
+function renderCondicoesRegraModal() {
+  const listaEl = document.getElementById('regra-modal-condicoes-lista');
+  if (!listaEl) return;
+  if (!_condicoesRegraModalDraft.length) {
+    _condicoesRegraModalDraft = [criarCondicaoPorTipoChave('descricao_contem', '')];
+  }
+  const opLabel = (document.getElementById('regra-modal-operador')?.value === 'OR') ? 'OU' : 'E';
+  const podeRemover = _condicoesRegraModalDraft.length > 1;
+
+  listaEl.innerHTML = _condicoesRegraModalDraft.map((cond, idx) => {
+    const tipoChave = chaveTipoCondicaoRegra(cond);
+    let inputValorHTML = '';
+    if (cond.campo === 'tipo') {
+      inputValorHTML = `
+        <select class="regra-cond-valor" onchange="alterarValorCondicaoRegraModal(${idx}, this.value)">
+          <option value="despesa"${cond.valor === 'despesa' ? ' selected' : ''}>Despesa</option>
+          <option value="receita"${cond.valor === 'receita' ? ' selected' : ''}>Receita</option>
+        </select>`;
+    } else if (cond.campo === 'valor') {
+      const valFmt = (typeof cond.valor === 'number' && Number.isFinite(cond.valor))
+        ? toBRL(cond.valor)
+        : String(cond.valor || '');
+      inputValorHTML = `
+        <input type="text" class="regra-cond-valor" value="${escHtml(valFmt)}" placeholder="R$ 0,00" oninput="maskMoeda(this); alterarValorCondicaoRegraModal(${idx}, this.value)">`;
+    } else {
+      inputValorHTML = `
+        <input type="text" class="regra-cond-valor" value="${escHtml(String(cond.valor || ''))}" placeholder="Ex: uber, ifood, padaria..." oninput="alterarValorCondicaoRegraModal(${idx}, this.value)">`;
+    }
+
+    return `
+      <div class="regra-cond-row" data-cond-idx="${idx}">
+        <span class="regra-cond-connector">${idx === 0 ? 'SE' : opLabel}</span>
+        <select class="regra-cond-tipo" onchange="alterarTipoCondicaoRegraModal(${idx}, this.value)">
+          <option value="descricao_contem"${tipoChave === 'descricao_contem' ? ' selected' : ''}>Descrição contém</option>
+          <option value="descricao_comeca_com"${tipoChave === 'descricao_comeca_com' ? ' selected' : ''}>Descrição começa com</option>
+          <option value="descricao_exata"${tipoChave === 'descricao_exata' ? ' selected' : ''}>Descrição exata</option>
+          <option value="tipo_eh"${tipoChave === 'tipo_eh' ? ' selected' : ''}>Tipo é</option>
+          <option value="valor_maior_que"${tipoChave === 'valor_maior_que' ? ' selected' : ''}>Valor maior que</option>
+          <option value="valor_menor_que"${tipoChave === 'valor_menor_que' ? ' selected' : ''}>Valor menor que</option>
+        </select>
+        ${inputValorHTML}
+        <button type="button" class="icon-btn danger regra-cond-del" onclick="removerCondicaoRegraModal(${idx})" ${podeRemover ? '' : 'disabled'} title="Remover condição" aria-label="Remover condição">
+          <i class="ti ti-trash"></i>
+        </button>
+      </div>`;
+  }).join('');
+}
+
 function renderRegrasCategoriaConfig() {
   normalizarRegrasCategoria();
   const listaEl = document.getElementById('regras-autocat-lista');
@@ -19438,21 +21412,18 @@ function renderRegrasCategoriaConfig() {
     return;
   }
 
-  const labelModo = { contem: 'Contém', comeca_com: 'Começa com', exato: 'Exato' };
-  const labelTipo = { todos: 'Todos', despesa: 'Despesa', receita: 'Receita' };
-
   listaEl.innerHTML = ordenadas.map(r => {
     const catExib = formatarCategoriaExibicao(montarCategoriaCompletaAutoCat(r.categoria, r.subcategoria));
+    const conds = extrairCondicoesDeRegra(r);
+    const opTexto = r.operadorLogico === 'OR' ? 'OU' : 'E';
+    const condsHTML = conds.map((c, idx) =>
+      `${idx > 0 ? `<span class="regra-op-sep">${opTexto}</span>` : ''}<span class="badge badge-cat">${escHtml(formatarCondicaoRegraTexto(c))}</span>`
+    ).join(' ');
+
     const extrasCond = [];
-    if (r.tipo && r.tipo !== 'todos') extrasCond.push(labelTipo[r.tipo] || r.tipo);
     if (r.contaId || r.contaNome) {
       const labelConta = r.contaNome || (typeof resolverNomeContaParaRegra === 'function' ? resolverNomeContaParaRegra(r.contaId, '') : r.contaId) || r.contaId;
       extrasCond.push(`Conta: ${labelConta}`);
-    }
-    if (r.valorMin !== null || r.valorMax !== null) {
-      const minS = r.valorMin !== null ? toBRL(r.valorMin) : 'R$ 0,00';
-      const maxS = r.valorMax !== null ? toBRL(r.valorMax) : '∞';
-      extrasCond.push(`${minS} – ${maxS}`);
     }
     const extrasAcao = [];
     if (r.tag) extrasAcao.push(`<span class="badge badge-cat">#${escHtml(r.tag)}</span>`);
@@ -19466,9 +21437,9 @@ function renderRegrasCategoriaConfig() {
             <span class="regra-switch-slider"></span>
           </label>
           <div class="regra-item-info">
+            ${r.nome ? `<div class="regra-item-nome">${escHtml(r.nome)}</div>` : ''}
             <div class="regra-item-linha">
-              <span class="badge badge-cat">${escHtml(labelModo[r.modoMatch] || 'Contém')}</span>
-              <strong>"${escHtml(r.padrao)}"</strong>
+              ${condsHTML || `<span class="badge badge-cat">"${escHtml(r.padrao)}"</span>`}
               <i class="ti ti-arrow-right" style="opacity:.6"></i>
               <span class="badge badge-pago">${escHtml(catExib)}</span>
               ${extrasAcao.join(' ')}
@@ -19490,11 +21461,16 @@ function renderRegrasCategoriaConfig() {
 }
 
 function atualizarCategoriasModalRegra(valorPreservado) {
-  const selTipo = document.getElementById('regra-modal-tipo');
   const selCat = document.getElementById('regra-modal-categoria');
   if (!selCat) return;
-  const tipo = selTipo ? selTipo.value : 'todos';
-  const filtroTipo = (tipo === 'despesa' || tipo === 'receita') ? tipo : '';
+  const op = document.getElementById('regra-modal-operador')?.value === 'OR' ? 'OR' : 'AND';
+  const condsTipo = _condicoesRegraModalDraft.filter(c => c && c.campo === 'tipo' && (c.valor === 'despesa' || c.valor === 'receita'));
+  let filtroTipo = '';
+  if (op === 'AND' && condsTipo.length === 1) {
+    filtroTipo = condsTipo[0].valor;
+  } else if (condsTipo.length > 0 && condsTipo.every(c => c.valor === condsTipo[0].valor)) {
+    filtroTipo = condsTipo[0].valor;
+  }
   const atual = valorPreservado !== undefined ? valorPreservado : selCat.value;
   selCat.innerHTML = construirOptionsCategoriasHTML(filtroTipo, atual);
 }
@@ -19517,9 +21493,15 @@ function abrirModalRegraCategoria(regraId) {
   }
 
   document.getElementById('regra-modal-id').value = regra ? regra.id : '';
-  document.getElementById('regra-modal-padrao').value = regra ? regra.padrao : '';
-  document.getElementById('regra-modal-modo').value = regra ? regra.modoMatch : 'contem';
-  document.getElementById('regra-modal-tipo').value = regra ? regra.tipo : 'todos';
+  const nomeInp = document.getElementById('regra-modal-nome');
+  if (nomeInp) nomeInp.value = regra ? (regra.nome || '') : '';
+  document.getElementById('regra-modal-prioridade').value = regra ? String(regra.prioridade) : '100';
+  document.getElementById('regra-modal-tag').value = regra ? (regra.tag || '') : '';
+  document.getElementById('regra-modal-apelido').value = regra ? (regra.apelidoDescricao || '') : '';
+  document.getElementById('regra-modal-ativa').checked = regra ? regra.ativa !== false : true;
+  const chkAplicar = document.getElementById('regra-modal-aplicar-agora');
+  if (chkAplicar) chkAplicar.checked = false;
+
   if (selConta) {
     let valorSelConta = '';
     if (regra && (regra.contaId || regra.contaNome)) {
@@ -19533,12 +21515,21 @@ function abrirModalRegraCategoria(regraId) {
     }
     selConta.value = valorSelConta;
   }
-  document.getElementById('regra-modal-vmin').value = (regra && regra.valorMin !== null) ? toBRL(regra.valorMin) : '';
-  document.getElementById('regra-modal-vmax').value = (regra && regra.valorMax !== null) ? toBRL(regra.valorMax) : '';
-  document.getElementById('regra-modal-prioridade').value = regra ? String(regra.prioridade) : '100';
-  document.getElementById('regra-modal-tag').value = regra ? (regra.tag || '') : '';
-  document.getElementById('regra-modal-apelido').value = regra ? (regra.apelidoDescricao || '') : '';
-  document.getElementById('regra-modal-ativa').checked = regra ? regra.ativa !== false : true;
+
+  const condsIniciais = regra ? extrairCondicoesDeRegra(regra) : [];
+  _condicoesRegraModalDraft = condsIniciais.length
+    ? condsIniciais.map(c => ({ ...c }))
+    : [criarCondicaoPorTipoChave('descricao_contem', '')];
+
+  const opInicial = (regra && regra.operadorLogico === 'OR') ? 'OR' : 'AND';
+  const inpOp = document.getElementById('regra-modal-operador');
+  if (inpOp) inpOp.value = opInicial;
+  const btnAnd = document.getElementById('regra-logic-and');
+  const btnOr = document.getElementById('regra-logic-or');
+  if (btnAnd) btnAnd.classList.toggle('active', opInicial === 'AND');
+  if (btnOr) btnOr.classList.toggle('active', opInicial === 'OR');
+
+  renderCondicoesRegraModal();
 
   const catInicial = regra ? montarCategoriaCompletaAutoCat(regra.categoria, regra.subcategoria) : '';
   atualizarCategoriasModalRegra(catInicial);
@@ -19547,34 +21538,44 @@ function abrirModalRegraCategoria(regraId) {
 }
 
 function lerRascunhoRegraModal() {
-  const padrao = String(document.getElementById('regra-modal-padrao')?.value || '').trim();
-  const modoMatch = document.getElementById('regra-modal-modo')?.value || 'contem';
-  const tipo = document.getElementById('regra-modal-tipo')?.value || 'todos';
+  const nome = String(document.getElementById('regra-modal-nome')?.value || '').trim();
+  const operadorLogico = document.getElementById('regra-modal-operador')?.value === 'OR' ? 'OR' : 'AND';
+  const condicoes = normalizarCondicoesRegra(_condicoesRegraModalDraft);
   const selContaEl = document.getElementById('regra-modal-conta');
   const contaId = String(selContaEl?.value || '').trim();
   const contaNome = typeof resolverNomeContaParaRegra === 'function'
     ? resolverNomeContaParaRegra(contaId, '')
     : (selContaEl && selContaEl.selectedOptions && selContaEl.selectedOptions[0] ? String(selContaEl.selectedOptions[0].dataset?.contaNome || '').trim() : '');
-  const rawMin = String(document.getElementById('regra-modal-vmin')?.value || '').trim();
-  const rawMax = String(document.getElementById('regra-modal-vmax')?.value || '').trim();
-  const valorMin = rawMin ? moedaToNumber(rawMin) : null;
-  const valorMax = rawMax ? moedaToNumber(rawMax) : null;
-  const prioridade = parseInt(document.getElementById('regra-modal-prioridade')?.value, 10) || 100;
+  const prioridade = Math.max(1, parseInt(document.getElementById('regra-modal-prioridade')?.value, 10) || 100);
   const catCompleta = String(document.getElementById('regra-modal-categoria')?.value || '').trim();
   const parsed = extrairMacroESubcategoria(catCompleta);
   const tag = String(document.getElementById('regra-modal-tag')?.value || '').trim().replace(/^#+/, '');
   const apelidoDescricao = String(document.getElementById('regra-modal-apelido')?.value || '').trim();
   const ativa = Boolean(document.getElementById('regra-modal-ativa')?.checked);
 
+  // Campos legados derivados para compatibilidade com módulos anteriores e Gist
+  const primeiraDesc = condicoes.find(c => c.campo === 'descricao');
+  const condsTipo = condicoes.filter(c => c.campo === 'tipo');
+  const tipoDerivado = (operadorLogico === 'AND' && condsTipo.length === 1) ? condsTipo[0].valor : 'todos';
+  const condMaior = operadorLogico === 'AND' ? condicoes.find(c => c.campo === 'valor' && c.operador === 'maior_que') : null;
+  const condMenor = operadorLogico === 'AND' ? condicoes.find(c => c.campo === 'valor' && c.operador === 'menor_que') : null;
+  const padraoDerivado = primeiraDesc
+    ? primeiraDesc.valor
+    : (nome || (condicoes[0] ? formatarCondicaoRegraTexto(condicoes[0]) : ''));
+  const modoDerivado = primeiraDesc ? primeiraDesc.operador : 'contem';
+
   return {
     id: String(document.getElementById('regra-modal-id')?.value || '').trim(),
-    padrao,
-    modoMatch,
-    tipo,
+    nome,
+    operadorLogico,
+    condicoes,
+    padrao: padraoDerivado,
+    modoMatch: modoDerivado,
+    tipo: tipoDerivado,
     contaId,
     contaNome,
-    valorMin: (rawMin && Number.isFinite(valorMin)) ? valorMin : null,
-    valorMax: (rawMax && Number.isFinite(valorMax)) ? valorMax : null,
+    valorMin: condMaior ? condMaior.valor : null,
+    valorMax: condMenor ? condMenor.valor : null,
     prioridade,
     categoria: parsed.macro,
     subcategoria: parsed.temSub ? parsed.sub : '',
@@ -19587,12 +21588,14 @@ function lerRascunhoRegraModal() {
 function atualizarPreviewRegraModal() {
   const countEl = document.getElementById('regra-live-preview-count');
   const exEl = document.getElementById('regra-live-preview-exemplos');
+  const lblAplicar = document.getElementById('regra-modal-aplicar-agora-label');
   if (!countEl || !exEl) return;
 
   const rascunho = lerRascunhoRegraModal();
-  if (!rascunho.padrao) {
-    countEl.textContent = 'Digite um padrão para visualizar quantos lançamentos existentes correspondem.';
+  if (!rascunho.condicoes || rascunho.condicoes.length === 0) {
+    countEl.textContent = 'Preencha ao menos uma condição para visualizar quantos lançamentos existentes correspondem.';
     exEl.innerHTML = '';
+    if (lblAplicar) lblAplicar.textContent = 'Aplicar imediatamente aos lançamentos compatíveis ao salvar';
     return;
   }
 
@@ -19605,33 +21608,66 @@ function atualizarPreviewRegraModal() {
     }
   }
 
-  countEl.textContent = `${matches.length} lançamento(s) existente(s) correspondem a esta regra`;
-  exEl.innerHTML = matches.slice(0, 3).map(m => {
+  const pendentesCount = matches.filter(m => ehCategoriaGenericaOuPendente(m.categoria)).length;
+  countEl.textContent = `${matches.length} lançamento(s) existente(s) correspondem a esta regra${matches.length ? ` (${pendentesCount} pendente(s))` : ''}`;
+  if (lblAplicar) {
+    lblAplicar.textContent = matches.length
+      ? `Aplicar imediatamente aos ${matches.length} lançamento(s) compatível(is) ao salvar`
+      : 'Aplicar imediatamente aos lançamentos compatíveis ao salvar';
+  }
+  exEl.innerHTML = matches.slice(0, 4).map(m => {
     const descShow = obterDescricaoBaseAutoCat(m);
+    const tipoTag = m.tipo === 'receita' ? '+' : '-';
     return `<div class="regra-live-preview-ex">
       <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(descShow)}</span>
-      <span style="flex-shrink:0;color:var(--text3)">${escHtml(m.data || '')} · ${toBRL(m.valor)}</span>
+      <span style="flex-shrink:0;color:var(--text3)">${escHtml(m.data || '')} · ${tipoTag}${toBRL(m.valor)}</span>
     </div>`;
   }).join('');
+}
+
+function aplicarRegraNosLancamentosCompativeis(regra) {
+  if (!regra || !regra.categoria) return 0;
+  const catCompleta = montarCategoriaCompletaAutoCat(regra.categoria, regra.subcategoria);
+  const lista = STATE.lancamentos || [];
+  let aplicados = 0;
+
+  for (let i = 0; i < lista.length; i += 1) {
+    const l = lista[i];
+    if (!avaliarRegraNoLancamento(regra, l)) continue;
+    const res = {
+      categoria: regra.categoria,
+      subcategoria: regra.subcategoria || '',
+      categoriaCompleta: catCompleta,
+      tag: regra.tag || '',
+      apelidoDescricao: regra.apelidoDescricao || '',
+      origem: 'regra',
+      confianca: 1.0,
+      regraId: regra.id
+    };
+    const mudou = aplicarResultadoAutoCatNoLancamento(l, res, { sobrescrever: true });
+    if (mudou) {
+      aplicados += 1;
+      l.sincronizado = false;
+    }
+  }
+
+  return aplicados;
 }
 
 async function salvarRegraCategoriaModal() {
   normalizarRegrasCategoria();
   const dados = lerRascunhoRegraModal();
-  if (!dados.padrao) {
-    toast('Informe o padrão / estabelecimento da regra.', 'err');
+  if (!dados.condicoes || dados.condicoes.length === 0) {
+    toast('Adicione e preencha ao menos uma condição válida para a regra.', 'err');
     return;
   }
   if (!dados.categoria || ehCategoriaGenericaOuPendente(dados.categoria)) {
     toast('Selecione uma categoria válida para a regra.', 'err');
     return;
   }
-  if (dados.valorMin !== null && dados.valorMax !== null && dados.valorMin > dados.valorMax) {
-    toast('O valor mínimo não pode ser maior que o valor máximo.', 'err');
-    return;
-  }
 
   const agoraISO = new Date().toISOString();
+  let regraSalva = null;
   if (dados.id) {
     const idx = STATE.regrasCategoria.findIndex(r => r && r.id === dados.id);
     if (idx >= 0) {
@@ -19640,23 +21676,43 @@ async function salvarRegraCategoriaModal() {
         ...dados,
         atualizadoEm: agoraISO
       };
+      regraSalva = STATE.regrasCategoria[idx];
       if (typeof limparTombstoneCerebro === 'function') limparTombstoneCerebro('regras', dados.id);
     }
-  } else {
-    STATE.regrasCategoria.push({
+  }
+  if (!regraSalva) {
+    regraSalva = {
       ...dados,
       id: uid(),
       criadaEm: agoraISO,
       atualizadoEm: agoraISO,
       usos: 0
-    });
+    };
+    STATE.regrasCategoria.push(regraSalva);
+  }
+
+  const aplicarAgora = Boolean(document.getElementById('regra-modal-aplicar-agora')?.checked);
+  let totalAplicados = 0;
+  if (aplicarAgora && regraSalva.ativa !== false) {
+    totalAplicados = aplicarRegraNosLancamentosCompativeis(regraSalva);
   }
 
   await salvarDados();
   fecharModal('modal-regra-categoria');
   renderRegrasCategoriaConfig();
+  if (totalAplicados > 0) {
+    if (typeof atualizarContagemTriagem === 'function') atualizarContagemTriagem();
+    if (typeof renderTriagem === 'function' && document.getElementById('page-triagem')?.classList?.contains('active')) renderTriagem();
+    if (typeof renderLancamentos === 'function' && document.getElementById('page-lancamentos')?.classList?.contains('active')) renderLancamentos();
+    renderDashboard();
+  }
   if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('regra');
-  toast('Regra de auto-categorização salva!', 'ok');
+  toast(
+    totalAplicados > 0
+      ? `Regra salva e aplicada imediatamente a ${totalAplicados} lançamento(s)!`
+      : 'Regra de auto-categorização salva!',
+    'ok'
+  );
 }
 
 async function alternarRegraCategoriaAtiva(regraId, ativa) {
@@ -19684,7 +21740,7 @@ async function excluirRegraCategoria(regraId) {
 }
 
 function lancamentoCobertoPorRegraReceitaExplicita(lanc, regrasAtivas) {
-  if (!lanc || lanc.tipo !== 'receita' || ehEstornoCartao(lanc)) return false;
+  if (!lanc || lanc.tipo !== 'receita' || ehAbatimentoDespesa(lanc)) return false;
   const catAtual = montarCategoriaCompletaAutoCat(lanc.categoria, '');
   const descBruta = obterDescricaoBaseAutoCat(lanc);
   const descNorm = normalizarTextoSemAcento(descBruta);
@@ -19698,6 +21754,8 @@ function lancamentoCobertoPorRegraReceitaExplicita(lanc, regrasAtivas) {
 }
 
 function executarPipelineAutoCategorizacaoEmLote({ escopo = 'pendentes', simular = false } = {}) {
+  normalizarTitularesContas();
+  if (!simular) garantirCategoriaTarifasEJuros();
   normalizarRegrasCategoria();
   normalizarMemoriaCategorias();
   if (!simular && typeof normalizarLancamentosCartaoExistentes === 'function') {
@@ -19712,9 +21770,13 @@ function executarPipelineAutoCategorizacaoEmLote({ escopo = 'pendentes', simular
     ? listaOriginal.map(l => (l && typeof l === 'object' ? { ...l, tags: Array.isArray(l.tags) ? [...l.tags] : undefined } : l))
     : listaOriginal;
 
-  // Etapa 1: Tratamento prévio de ruídos operacionais (PIX no Crédito + par de saída na conta)
+  // Etapa 1: Tratamento prévio de ruídos operacionais (PIX no Crédito + quitações/liquidações técnicas)
   const resRuido = neutralizarParesPixNoCredito(listaTrabalho);
-  const repassesNeutralizados = resRuido.neutralizados || 0;
+  const operacoesTecnicasQuita = neutralizarOperacoesTecnicasQuitaDivida(listaTrabalho, simular);
+  const repassesNeutralizados = (resRuido.neutralizados || 0) + operacoesTecnicasQuita;
+
+  // Etapa 1B: Reconhecimento de transferências internas entre titulares configurados (Pedro/Amanda)
+  const transferenciasTitulares = normalizarTransferenciasEntreTitulares(listaTrabalho, simular);
 
   // Etapa 2: Saneamento de violações da Trava Estrita de Tipo (ex.: despesas em "Freelance" ou estornos de cartão em categorias de receita)
   const violadores = [];
@@ -19782,9 +21844,10 @@ function executarPipelineAutoCategorizacaoEmLote({ escopo = 'pendentes', simular
     elegiveis,
     classificados,
     repassesNeutralizados,
+    transferenciasTitulares,
     conflitosCorrigidos,
     tagsSugeridasAplicadas,
-    alterouAlgo: (classificados + repassesNeutralizados + conflitosCorrigidos + tagsSugeridasAplicadas) > 0
+    alterouAlgo: (classificados + repassesNeutralizados + transferenciasTitulares + conflitosCorrigidos + tagsSugeridasAplicadas) > 0
   };
 }
 
@@ -19792,7 +21855,15 @@ function formatarToastResumoAutoCat(res) {
   if (!res || !res.alterouAlgo) {
     return 'Nenhum lançamento pendente precisou de alteração automática.';
   }
-  return `${res.classificados} lançamentos classificados automaticamente · ${res.repassesNeutralizados} repasses de PIX no Crédito neutralizados · ${res.conflitosCorrigidos} conflitos de tipo corrigidos`;
+  const partes = [
+    `${res.classificados} lançamentos classificados automaticamente`
+  ];
+  if (res.transferenciasTitulares > 0) {
+    partes.push(`${res.transferenciasTitulares} transferências internas entre titulares`);
+  }
+  partes.push(`${res.repassesNeutralizados} repasses de PIX no Crédito neutralizados`);
+  partes.push(`${res.conflitosCorrigidos} conflitos de tipo corrigidos`);
+  return partes.join(' · ');
 }
 
 function abrirModalReprocessarRegras() {
@@ -19993,6 +22064,7 @@ function resolverContaLocalParaRegraRemota(regra) {
 
 function construirPayloadCerebroLocal() {
   normalizarHierarquiaCategorias();
+  normalizarTitularesContas();
   normalizarRegrasCategoria();
   normalizarMemoriaCategorias();
   const tombstones = normalizarTombstonesCerebro();
@@ -20038,6 +22110,7 @@ function construirPayloadCerebroLocal() {
     categorias,
     regrasCategoria,
     memoriaCategorias,
+    titularesContas: normalizarTitularesContas(),
     tombstones: {
       categorias: { ...tombstones.categorias },
       regras: { ...tombstones.regras },
@@ -20051,16 +22124,28 @@ function chaveSemanticaRegraCerebro(r) {
   const modo = (r && r.modoMatch) || 'contem';
   const tipo = (r && r.tipo) || 'todos';
   const cat = normalizarTextoSemAcento(montarCategoriaCompletaAutoCat(r && r.categoria, r && r.subcategoria));
+  const conds = normalizarCondicoesRegra(r && r.condicoes);
+  if (conds.length > 0) {
+    const op = (r && r.operadorLogico === 'OR') ? 'OR' : 'AND';
+    const sigConds = conds.map(c => `${c.campo}:${c.operador}:${normalizarTextoSemAcento(String(c.valor))}`).join(';');
+    return `${op}|${sigConds}|${cat}`;
+  }
   return `${padrao}|${modo}|${tipo}|${cat}`;
 }
 
 function normalizarRegraParaMergeCerebro(r, ehRemota) {
-  if (!r || typeof r !== 'object' || !String(r.padrao || '').trim() || !String(r.categoria || '').trim()) return null;
+  if (!r || typeof r !== 'object' || !String(r.categoria || '').trim()) return null;
+  const condicoesNorm = normalizarCondicoesRegra(r.condicoes);
+  const padraoBruto = String(r.padrao || '').trim();
+  if (!padraoBruto && condicoesNorm.length === 0) return null;
   const parsed = extrairMacroESubcategoria(r.categoria);
   const macro = r.subcategoria ? (parsed.temSub ? parsed.macro : String(r.categoria).trim()) : parsed.macro;
   const sub = r.subcategoria ? String(r.subcategoria).trim() : (parsed.temSub ? parsed.sub : '');
-  const modo = (r.modoMatch === 'exato' || r.modoMatch === 'comeca_com' || r.modoMatch === 'contem') ? r.modoMatch : 'contem';
+  const primeiraDesc = condicoesNorm.find(c => c.campo === 'descricao');
+  const padraoResolvido = padraoBruto || (primeiraDesc ? primeiraDesc.valor : (String(r.nome || '').trim() || formatarCondicaoRegraTexto(condicoesNorm[0])));
+  const modo = (r.modoMatch === 'exato' || r.modoMatch === 'comeca_com' || r.modoMatch === 'contem') ? r.modoMatch : (primeiraDesc ? primeiraDesc.operador : 'contem');
   const tipo = (r.tipo === 'despesa' || r.tipo === 'receita' || r.tipo === 'todos') ? r.tipo : 'todos';
+  const operadorLogico = r.operadorLogico === 'OR' ? 'OR' : 'AND';
   const vMin = (r.valorMin !== null && r.valorMin !== undefined && r.valorMin !== '' && Number.isFinite(Number(r.valorMin))) ? Number(r.valorMin) : null;
   const vMax = (r.valorMax !== null && r.valorMax !== undefined && r.valorMax !== '' && Number.isFinite(Number(r.valorMax))) ? Number(r.valorMax) : null;
   const prio = Number.isFinite(Number(r.prioridade)) ? Number(r.prioridade) : 100;
@@ -20076,11 +22161,14 @@ function normalizarRegraParaMergeCerebro(r, ehRemota) {
 
   return {
     id: String(r.id || uid()),
+    nome: String(r.nome || '').trim(),
     ativa: r.ativa !== false,
     prioridade: prio,
-    padrao: String(r.padrao).trim(),
+    padrao: padraoResolvido,
     modoMatch: modo,
     tipo,
+    operadorLogico,
+    condicoes: condicoesNorm,
     contaId: contaMapeada.contaId,
     contaNome: contaMapeada.contaNome,
     valorMin: vMin,
@@ -20111,14 +22199,17 @@ function assinaturaCanonicaCerebro(payload, ignorarContaIdLocal = false) {
     .sort((a, b) => a.k.localeCompare(b.k));
 
   const regras = (Array.isArray(payload.regrasCategoria) ? payload.regrasCategoria : [])
-    .filter(r => r && r.padrao && r.categoria)
+    .filter(r => r && r.categoria && (r.padrao || normalizarCondicoesRegra(r.condicoes).length > 0))
     .map(r => ({
       id: String(r.id || ''),
+      nome: String(r.nome || '').trim(),
       ativa: r.ativa !== false,
       prioridade: Number.isFinite(Number(r.prioridade)) ? Number(r.prioridade) : 100,
-      padrao: String(r.padrao).trim(),
+      padrao: String(r.padrao || '').trim(),
       modoMatch: r.modoMatch || 'contem',
       tipo: r.tipo || 'todos',
+      operadorLogico: r.operadorLogico === 'OR' ? 'OR' : 'AND',
+      condicoes: normalizarCondicoesRegra(r.condicoes),
       conta: ignorarContaIdLocal
         ? String(r.contaNome || r.contaId || '').trim().toLowerCase()
         : `${String(r.contaId || '').trim()}|${String(r.contaNome || '').trim().toLowerCase()}`,
@@ -20149,8 +22240,11 @@ function assinaturaCanonicaCerebro(payload, ignorarContaIdLocal = false) {
     regras: Object.entries(tombs.regras).sort((a, b) => a[0].localeCompare(b[0])),
     memoria: Object.entries(tombs.memoria).sort((a, b) => a[0].localeCompare(b[0]))
   };
+  const titularesOrd = Array.isArray(payload.titularesContas)
+    ? [...new Set(payload.titularesContas.map(t => normalizarTextoSemAcento(t)).filter(Boolean))].sort()
+    : [];
 
-  return JSON.stringify({ cats, regras, memEntries, tombsOrd });
+  return JSON.stringify({ cats, regras, memEntries, titularesOrd, tombsOrd });
 }
 
 function mesclarCerebroCategorias(localBruto, remotoBruto) {
@@ -20433,12 +22527,18 @@ function mesclarCerebroCategorias(localBruto, remotoBruto) {
     }
   });
 
+  // 5) Mescla titularesContas (união preservando nomes únicos)
+  const titLoc = Array.isArray(local.titularesContas) ? local.titularesContas : [];
+  const titRem = Array.isArray(remoto.titularesContas) ? remoto.titularesContas : [];
+  const titularesMesclados = normalizarTitularesContas([...titLoc, ...titRem]);
+
   const mesclado = {
     schemaVersion: 1,
     atualizadoEm: new Date().toISOString(),
     categorias: categoriasMescladas,
     regrasCategoria: regrasMescladas,
     memoriaCategorias: memoriaMesclada,
+    titularesContas: titularesMesclados,
     tombstones
   };
 
@@ -20635,8 +22735,12 @@ async function sincronizarCerebroGitHub({ silencioso = false, motivo = 'manual' 
       STATE.categorias = mergeRes.mesclado.categorias;
       STATE.regrasCategoria = mergeRes.mesclado.regrasCategoria;
       STATE.memoriaCategorias = mergeRes.mesclado.memoriaCategorias;
+      if (Array.isArray(mergeRes.mesclado.titularesContas) && mergeRes.mesclado.titularesContas.length > 0) {
+        STATE.titularesContas = mergeRes.mesclado.titularesContas;
+      }
       STATE.tombstonesCerebro = mergeRes.mesclado.tombstones;
       normalizarHierarquiaCategorias();
+      normalizarTitularesContas();
       normalizarRegrasCategoria();
       normalizarMemoriaCategorias();
       normalizarTombstonesCerebro();

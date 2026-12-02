@@ -8,8 +8,10 @@
 <script>
 (function () {
   try {
+    var modo = localStorage.getItem('cofin-tema-modo');
     var t = localStorage.getItem('cofin-tema');
-    if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    var ehDark = modo === 'dark' || (modo === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) || (!modo && (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)));
+    if (ehDark) {
       document.documentElement.setAttribute('data-theme', 'dark');
     }
   } catch (e) {}
@@ -22,7 +24,7 @@
 })();
 </script>
 <title>COFIN — Controle Financeiro</title>
-<link rel="icon" id="app-favicon" type="image/svg+xml" href="cofin-icon.svg">
+<link rel="icon" id="app-favicon" type="image/svg+xml" href="Squirrel.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
@@ -41,15 +43,25 @@
 
 <div class="sidebar" id="sidebar">
   <div class="sidebar-brand">
-    <div class="brand-mark">
-      <div class="brand-icon"><img id="brand-logo-img" src="cofin-icon.svg" alt="COFIN"></div>
+    <div class="brand-mark" id="brand-logo-home" role="button" tabindex="0" onclick="irParaInicioPelaLogo()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();irParaInicioPelaLogo();}" title="Ir para o Dashboard" aria-label="COFIN — Ir para o Dashboard">
+      <div class="brand-icon">
+        <svg id="brand-logo-img" class="squirrel-logo" viewBox="0 0 1635 2691" preserveAspectRatio="xMidYMid meet" role="img" aria-label="COFIN" xmlns="http://www.w3.org/2000/svg">
+          <g>
+            <path class="squirrel-body" d="M1205.391,2408.123c-0.055,-5.352 2.408,-4.745 2.354,-10.052c-0.113,-11.057 -2.9,-10.378 -2.572,-11.239c0.653,-1.714 48.401,-46.158 60.245,-97.614c29.876,-129.799 -27.11,-236.109 -114.343,-367.746c-18.32,-27.645 -14.602,-32.072 6.782,-57.477c4.651,-5.525 34.684,-41.204 46.156,-77.582c34.559,-109.581 -44.801,-165.735 -65.565,-259.81c-20.275,-91.861 -27.106,-101.922 -15.226,-135.284c43.693,-122.703 13.392,-205.698 -8.909,-262.053c-14.806,-37.414 -21.683,-57.425 -51.049,-29.908c-56.619,53.056 -82.969,95.302 -104.516,141.722c-18.176,39.158 -45.81,6.949 -122.704,-3.365c-111.636,-14.974 -192.365,15.287 -204.441,18.704c-34.698,9.815 -37.205,-5.109 -54.925,-42.899c-4.628,-9.87 -24.799,-52.887 -82.482,-108.469c-18.685,-18.005 -19.364,-28.728 -41.935,-16.058c-7.227,4.057 -42.769,84.055 -48.267,152.341c-7.223,89.703 17.022,136.476 23.847,162.838c2.478,9.573 6.248,24.134 -18.527,122.209c-22.224,87.976 -53.587,95.05 -68.85,163.641c-28.706,129.001 69.239,171.386 68.169,205.244c-0.57,18.041 -43.86,68.184 -65.02,108.664c-61.691,118.018 -80.233,178.44 -60.247,274.835c19.902,95.987 74.881,97.987 58.681,119.618c-10.918,14.579 -36.573,-10.829 -73.636,-46.087c-16.337,-15.541 -204.779,-169.486 -181.827,-429.507c2.238,-25.359 11.045,-125.12 112.564,-297.648c124.309,-211.258 43.204,-365.814 -36.641,-490.292c-93.315,-145.476 -88.794,-148.062 -96.412,-164.086c-137.643,-289.499 -52.03,-607.106 179.973,-797.671c163.862,-134.594 348.673,-161.481 357.199,-162.824c297.844,-46.906 487.788,80.541 537.336,107.613c17.612,9.623 22.234,6.352 23.377,18.273c2.159,22.525 -11.643,10.661 -55.812,9.574c-176.74,-4.352 -360.134,110.005 -364.188,317.915c-4.215,216.204 198.296,344.208 311.804,419.459c77.985,51.7 193.133,110.258 334.316,240.056c83.168,76.461 144.467,183.825 158.029,211.429c220.198,448.216 -39.549,805.048 -120.573,893.204c-85.272,92.777 -134.009,122.341 -143.22,129.425c-62.128,47.779 -61.801,48.206 -68.131,50.671c-3.36,1.309 -7.456,-1.073 -10.816,0.236Z"/>
+            <path class="squirrel-acorn squirrel-acorn-body" d="M807.386,2657.43c-45.017,30.054 -53.013,50.382 -91.599,12.388c-45.666,-44.966 -93.553,-57.141 -126.425,-105.563c-4.44,-6.54 -49.35,-72.696 -35.369,-92.267c6.105,-8.546 77.221,-16.854 68.633,-86.296c-5.055,-40.871 -41.483,-63.123 -47.046,-66.521c-26.586,-16.24 -14.335,-29.76 16.07,-36.974c156.845,-37.213 361.101,6.773 375.242,25.681c0.964,1.288 7.493,10.019 0.407,20.106c-0.304,0.433 -20.016,11.597 -32.985,32.86c-13.511,22.151 -15.316,72.888 24.829,92.23c23.549,11.346 41.06,14.737 16.739,57.9c-45.065,79.978 -67.3,98.063 -168.497,146.456Z"/>
+            <path class="squirrel-acorn squirrel-acorn-cap" d="M713.574,2038.193c35.252,-3.57 42.047,-0.026 54.606,-33.392c2.726,-7.242 24.429,-64.902 55.193,-79.43c30.537,-14.421 54.755,22.342 55.223,23.485c16.31,39.894 -51.836,47.742 -44.982,83.821c5.314,27.973 37.039,-8.74 152.349,66.845c62.049,40.673 66.331,118.798 51.182,149.176c-22.337,44.791 -52.645,15.806 -106.24,1.914c-223.731,-57.991 -358.84,-1.518 -381.284,2.246c-51.333,8.608 -50.303,-81.311 -22.504,-122.22c51.481,-75.758 182.366,-91.728 186.458,-92.443Z"/>
+            <path class="squirrel-body" d="M567.045,1509.382c4.092,5.331 22.489,19.695 29.575,71.535c13.735,100.482 -90.667,85.046 -106.21,15.568c-16.365,-73.151 29.604,-120.486 70.127,-93.199c2.466,1.66 4.043,4.436 6.509,6.096Z"/>
+            <path class="squirrel-body" d="M820.924,1708.842c5.26,2.693 11.247,3.769 16.507,6.462c20.133,10.306 19.091,42.745 -1.177,58.13c-30.756,23.346 -36.992,19.411 -41.405,40.228c-1.282,6.046 -0.119,22.763 -9.516,32.93c-0.47,0.508 -23.881,19.034 -29.268,-19.726c-5.05,-36.334 -13.982,-32.172 -43.703,-53.549c-23.339,-16.786 -38.419,-73.415 68.711,-69.193c20.033,0.789 19.692,1.796 39.851,4.719Z"/>
+            <path class="squirrel-body" d="M1058.232,1568.164c-0.318,2.728 1.298,45.508 -29.356,71.2c-29.382,24.626 -104.521,16.296 -72.316,-85.42c25.08,-79.21 92.267,-73.087 100.944,0.141c0.553,4.666 0.175,9.412 0.728,14.079Z"/>
+          </g>
+        </svg>
+      </div>
       <div class="brand-text">
         <div class="brand-name">COFIN</div>
-        <div class="brand-sub">Controle Financeiro</div>
       </div>
     </div>
-    <button class="sidebar-collapse-btn" id="btn-sidebar-collapse" onclick="toggleSidebarCollapse()" title="Recolher/expandir menu"><i class="ti ti-chevron-left" id="icone-sidebar-collapse"></i></button>
   </div>
+  <button type="button" class="sidebar-collapse-btn" id="btn-sidebar-collapse" onclick="toggleSidebarCollapse()" title="Recolher menu" aria-label="Recolher menu" aria-expanded="true"><i class="ti ti-chevron-left" id="icone-sidebar-collapse"></i></button>
   <div class="sidebar-cta">
     <button class="btn-sidebar-fab" onclick="abrirModalLancamento()" title="Novo Lançamento">
       <i class="ti ti-plus"></i>
@@ -145,7 +157,7 @@
       <span class="travel-banner-tag" id="travel-banner-hashtag">#viagem</span>
       <span style="font-size:11.5px;opacity:.9;font-weight:400">· Novos lançamentos recebem a tag automaticamente e alertas de orçamento ficam suspensos</span>
     </div>
-    <button class="btn btn-sm" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.35);flex-shrink:0" onclick="encerrarModoViagem()"><i class="ti ti-plane-off"></i> Encerrar Viagem</button>
+    <button class="btn btn-sm" style="background:rgba(128,128,128,.2);color:var(--accent-fg, #fff);border-color:currentColor;flex-shrink:0" onclick="encerrarModoViagem()"><i class="ti ti-plane-off"></i> Encerrar Viagem</button>
   </div>
   <div class="topbar">
     <div style="display:flex;align-items:center;gap:10px;min-width:0">
@@ -156,7 +168,6 @@
       <button class="btn btn-sm" id="btn-busca" onclick="abrirBusca()" title="Buscar (Ctrl+K)"><i class="ti ti-search"></i></button>
       <button class="btn btn-sm hide-mobile-label" id="btn-privacidade" onclick="alternarModoStealth()" title="Modo Stealth / Ocultar Valores (Alt+P)"><i class="ti ti-eye" id="icone-privacidade"></i><span class="btn-label" id="label-privacidade"> Stealth Mode</span></button>
       <button class="btn btn-sm" id="btn-bloquear" onclick="bloquearApp()" title="Bloquear agora" style="display:none"><i class="ti ti-lock"></i></button>
-      <button class="btn btn-sm" id="btn-tema" onclick="alternarTema()" title="Alternar tema claro/escuro"><i class="ti ti-moon" id="icone-tema"></i></button>
       <button class="btn btn-sm hide-mobile-label" onclick="abrirModalTransferencia()" title="Nova transferência"><i class="ti ti-transfer"></i><span class="btn-label"> Transferir</span></button>
       <button class="btn btn-primary btn-sm" onclick="abrirModalLancamento()"><i class="ti ti-plus"></i><span class="btn-label"> Novo lançamento</span></button>
       <div class="topbar-window-controls" id="window-controls">
@@ -180,8 +191,45 @@
     <!-- DASHBOARD -->
     <div id="page-dashboard" class="page active">
       <div class="dash-toolbar">
-        <div class="help-text" style="margin:0"><i class="ti ti-grip-vertical"></i> Arraste os blocos ou KPIs para personalizar a ordem do seu painel</div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <div class="dash-toolbar-left">
+          <div class="dash-period-picker" id="dash-period-picker">
+            <button type="button" class="dash-period-nav" onclick="navegarMesDashboard(-1)" title="Mês anterior" aria-label="Mês anterior">
+              <i class="ti ti-chevron-left"></i>
+            </button>
+            <button type="button" class="dash-period-btn" id="dash-period-btn" onclick="alternarPopoverMesDashboard(event)" aria-haspopup="dialog" aria-expanded="false" title="Escolher mês e ano">
+              <i class="ti ti-calendar"></i>
+              <span id="dash-period-label">Mês atual</span>
+              <i class="ti ti-chevron-down dash-period-caret"></i>
+            </button>
+            <button type="button" class="dash-period-nav" onclick="navegarMesDashboard(1)" title="Próximo mês" aria-label="Próximo mês">
+              <i class="ti ti-chevron-right"></i>
+            </button>
+            <div class="dash-period-popover" id="dash-period-popover" role="dialog" aria-label="Selecionar mês e ano">
+              <div class="dash-popover-head">
+                <button type="button" class="dash-popover-year-btn" onclick="navegarAnoPopoverDashboard(-1)" title="Ano anterior" aria-label="Ano anterior">
+                  <i class="ti ti-chevron-left"></i>
+                </button>
+                <span class="dash-popover-year-label" id="dash-popover-ano">2026</span>
+                <button type="button" class="dash-popover-year-btn" onclick="navegarAnoPopoverDashboard(1)" title="Próximo ano" aria-label="Próximo ano">
+                  <i class="ti ti-chevron-right"></i>
+                </button>
+              </div>
+              <div class="dash-popover-months" id="dash-popover-months"></div>
+              <div class="dash-popover-foot">
+                <button type="button" class="btn btn-sm" onclick="irParaMesAtualDashboard()" style="width:100%;justify-content:center">
+                  <i class="ti ti-calendar-event"></i> Voltar para mês atual
+                </button>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm dash-period-hoje-btn" id="dash-period-hoje" onclick="irParaMesAtualDashboard()" title="Voltar para o mês atual" style="display:none">
+            <i class="ti ti-rotate-clockwise"></i> Hoje
+          </button>
+        </div>
+        <div class="dash-toolbar-actions">
+          <button type="button" class="btn btn-sm" id="btn-editar-layout-dash" onclick="alternarModoEdicaoDashboard()" title="Personalizar ordem e visibilidade dos widgets do dashboard">
+            <i class="ti ti-layout-dashboard"></i> Personalizar
+          </button>
           <button type="button" class="btn btn-sm btn-primary" id="btn-conectar-pluggy-dash" onclick="conectarBancoPluggy()" title="Conectar banco via Open Finance (Pluggy)"><i class="ti ti-plug-connected"></i> Conectar Banco (Pluggy)</button>
           <button type="button" class="btn btn-sm" id="btn-importar-ofx-dash" onclick="abrirSeletorArquivoOFX()" title="Importar e conciliar extrato bancário (.OFX) localmente"><i class="ti ti-file-upload"></i> Conciliar .OFX</button>
           <button class="btn btn-sm" onclick="abrirWizardFechamentoMensal(true)" title="Assistente de Fechamento Mensal Guiado"><i class="ti ti-calendar-check" style="color:var(--good)"></i> Fechamento do Mês</button>
@@ -189,18 +237,41 @@
           <button class="btn btn-sm" id="btn-sim-parcelado" onclick="abrirModalSimuladorParcelado()" title="Simulador: Comprar À Vista vs. Parcelado"><i class="ti ti-percentage" style="color:var(--good)"></i> À Vista vs Parcelado</button>
         </div>
       </div>
+      <div class="dash-edit-bar" id="dash-edit-bar" style="display:none">
+        <div class="dash-edit-bar-top">
+          <div class="dash-edit-bar-title">
+            <i class="ti ti-layout-grid"></i>
+            <span>Modo de personalização: arraste os blocos ou suas bordas para redimensionar, use ↔ / ↑ / ↓ ou oculte widgets.</span>
+          </div>
+          <div class="dash-edit-bar-actions">
+            <div class="dash-kpi-size-control" role="group" aria-label="Tamanho dos KPIs">
+              <span class="dash-kpi-size-label"><i class="ti ti-dimensions"></i> KPIs:</span>
+              <button type="button" class="dash-kpi-size-btn" data-kpi-size="compacto" onclick="definirTamanhoKpisDashboard('compacto')">Compacto</button>
+              <button type="button" class="dash-kpi-size-btn active" data-kpi-size="normal" onclick="definirTamanhoKpisDashboard('normal')">Normal</button>
+              <button type="button" class="dash-kpi-size-btn" data-kpi-size="ampliado" onclick="definirTamanhoKpisDashboard('ampliado')">Ampliado</button>
+            </div>
+            <button type="button" class="btn btn-sm" onclick="restaurarLayoutDashboardPadrao()" title="Restaurar ordem, dimensões e visibilidade padrão">
+              <i class="ti ti-restore"></i> Restaurar padrão
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="alternarModoEdicaoDashboard(false)">
+              <i class="ti ti-check"></i> Concluir
+            </button>
+          </div>
+        </div>
+        <div class="dash-hidden-widgets-bar" id="dash-hidden-widgets-bar" style="display:none"></div>
+      </div>
       <div id="dash-modular-container">
-        <div class="grid-kpis dash-draggable bento-item" id="dash-kpis" draggable="true" data-widget-id="kpis-resumo"></div>
-        <div id="dash-insights" class="insights-grid dash-draggable bento-item" draggable="true" data-widget-id="smart-insights" style="display:none"></div>
-        <div class="card dash-draggable bento-item" id="dash-chart-card" draggable="true" data-widget-id="grafico-patrimonio">
-          <div class="card-header"><div class="card-title"><i class="ti ti-grip-vertical dash-drag-handle"></i>Receitas x despesas — últimos 6 meses</div></div>
-          <div style="position:relative; height:240px; width:100%">
+        <div class="grid-kpis dash-draggable bento-item" id="dash-kpis" draggable="false" data-widget-id="kpis-resumo"></div>
+        <div id="dash-insights" class="insights-grid dash-draggable bento-item" draggable="false" data-widget-id="smart-insights" style="display:none"></div>
+        <div class="card dash-draggable bento-item" id="dash-chart-card" draggable="false" data-widget-id="grafico-patrimonio">
+          <div class="card-header"><div class="card-title"><span id="dash-chart-title">Receitas x despesas — últimos 6 meses</span></div></div>
+          <div class="dash-chart-wrap" id="dash-chart-wrap">
             <canvas id="dash-chart"></canvas>
           </div>
         </div>
-        <div class="card dash-draggable bento-item" id="dash-saldo-contas-card" draggable="true" data-widget-id="cartoes-banco">
+        <div class="card dash-draggable bento-item" id="dash-saldo-contas-card" draggable="false" data-widget-id="cartoes-banco">
           <div class="card-header">
-            <div class="card-title"><i class="ti ti-grip-vertical dash-drag-handle"></i>Saldo por conta &amp; Cartões</div>
+            <div class="card-title">Saldo por conta &amp; Cartões</div>
             <div class="card-header-actions">
               <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); abrirModalConciliacaoBancaria()" title="Conciliar saldo real do banco com os lançamentos do app"><i class="ti ti-scale"></i> Conciliar Saldo</button>
               <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); abrirModalGerirCartoes()" title="Gerenciar limites e faturas dos cartões"><i class="ti ti-credit-card"></i> Cartões</button>
@@ -209,37 +280,37 @@
           </div>
           <div id="dash-saldo-contas"></div>
         </div>
-        <div class="card dash-draggable bento-item" id="dash-reembolsos-card" draggable="true" data-widget-id="reembolsos-pendentes">
+        <div class="card dash-draggable bento-item" id="dash-reembolsos-card" draggable="false" data-widget-id="reembolsos-pendentes">
           <div class="card-header">
-            <div class="card-title"><i class="ti ti-grip-vertical dash-drag-handle"></i><i class="ti ti-receipt-refund icon-amber card-title-icon"></i>A Recuperar (Dinheiro na Rua / Reembolsos)</div>
+            <div class="card-title"><i class="ti ti-receipt-refund icon-amber card-title-icon"></i>A Recuperar (Dinheiro na Rua / Reembolsos)</div>
             <div class="metric-sub" id="dash-reembolsos-total"></div>
           </div>
           <div id="dash-reembolsos-lista"></div>
         </div>
-        <div class="card dash-draggable bento-item" id="dash-top3-categorias-card" draggable="true" data-widget-id="top-categorias">
+        <div class="card dash-draggable bento-item" id="dash-top3-categorias-card" draggable="false" data-widget-id="top-categorias">
           <div class="card-header">
-            <div class="card-title"><i class="ti ti-grip-vertical dash-drag-handle"></i><i class="ti ti-flame icon-bad card-title-icon"></i>Top 3 Gastos do Mês</div>
+            <div class="card-title"><i class="ti ti-flame icon-bad card-title-icon"></i>Top 3 Gastos do Mês</div>
             <div class="metric-sub" id="dash-top3-total"></div>
           </div>
           <div id="dash-top3-content"></div>
         </div>
-        <div class="card dash-draggable bento-item" id="dash-antimetas-card" draggable="true" data-widget-id="anti-metas">
+        <div class="card dash-draggable bento-item" id="dash-antimetas-card" draggable="false" data-widget-id="anti-metas">
           <div class="card-header">
-            <div class="card-title"><i class="ti ti-grip-vertical dash-drag-handle"></i><i class="ti ti-flame-off icon-orange card-title-icon"></i>Anti-Metas (Redução de Hábitos)</div>
+            <div class="card-title"><i class="ti ti-flame-off icon-orange card-title-icon"></i>Anti-Metas (Redução de Hábitos)</div>
             <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); abrirModalAntiMetas()" title="Configurar Anti-Meta"><i class="ti ti-settings"></i></button>
           </div>
           <div id="dash-antimetas-content"></div>
         </div>
-        <div class="card dash-draggable bento-item" id="dash-pendentes-card" draggable="true" data-widget-id="lancamentos-pendentes" style="display:none">
+        <div class="card dash-draggable bento-item" id="dash-pendentes-card" draggable="false" data-widget-id="lancamentos-pendentes" style="display:none">
           <div class="card-header">
-            <div class="card-title"><i class="ti ti-grip-vertical dash-drag-handle"></i>Parcelas e lançamentos pendentes</div>
+            <div class="card-title">Parcelas e lançamentos pendentes</div>
             <div class="metric-sub" id="dash-pendentes-total"></div>
           </div>
           <div id="dash-pendentes-list"></div>
         </div>
-        <div class="card dash-draggable bento-item" id="dash-ultimos-card" draggable="true" data-widget-id="ultimos-lancamentos">
+        <div class="card dash-draggable bento-item" id="dash-ultimos-card" draggable="false" data-widget-id="ultimos-lancamentos">
           <div class="card-header">
-            <div class="card-title"><i class="ti ti-grip-vertical dash-drag-handle"></i>Últimos lançamentos</div>
+            <div class="card-title"><span id="dash-ultimos-title">Últimos lançamentos</span></div>
             <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); expandirCardMagicMove(this, 'lancamentos')">Ver todos</button>
           </div>
           <div class="table-wrap table-responsive"><table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th>Status</th><th style="text-align:right">Valor</th></tr></thead><tbody id="dash-ultimos"></tbody></table></div>
@@ -677,16 +748,20 @@
         </div>
         <div class="help-text">Quando ativo, exibe um banner no topo do sistema, adiciona automaticamente a hashtag da viagem (ex: <code>#viagem_paris</code>) na descrição de novos lançamentos e ignora alertas de limite de orçamento no Simulador What-If e no Dashboard.</div>
       </div>
-      <div class="card">
-        <div class="card-title" style="margin-bottom:.5rem">Aparência / Tema</div>
-        <div class="help-text" style="margin-bottom:.75rem">Personalize a cor de destaque principal da interface e dos gráficos.</div>
-        <div class="accent-picker" id="accent-picker">
-          <button type="button" class="accent-swatch active" data-accent="#1A6FE0" style="background:#1A6FE0" onclick="definirCorDestaque('#1A6FE0', true)" title="Azul Padrão"><i class="ti ti-check"></i></button>
-          <button type="button" class="accent-swatch" data-accent="#8B5CF6" style="background:#8B5CF6" onclick="definirCorDestaque('#8B5CF6', true)" title="Roxo"></button>
-          <button type="button" class="accent-swatch" data-accent="#10B981" style="background:#10B981" onclick="definirCorDestaque('#10B981', true)" title="Verde Esmeralda"></button>
-          <button type="button" class="accent-swatch" data-accent="#F97316" style="background:#F97316" onclick="definirCorDestaque('#F97316', true)" title="Laranja"></button>
-          <button type="button" class="accent-swatch" data-accent="#F43F5E" style="background:#F43F5E" onclick="definirCorDestaque('#F43F5E', true)" title="Rosa"></button>
+      <div class="card" id="card-aparencia-temas">
+        <div class="card-header" style="margin-bottom:.5rem;flex-wrap:wrap;gap:8px">
+          <div class="card-title"><i class="ti ti-palette" style="color:var(--accent);margin-right:6px"></i>Aparência &amp; Temas</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sm" onclick="alternarTema()" title="Alternar rapidamente entre Modo Escuro e Modo Claro">
+              <i class="ti ti-sun-moon"></i> Alternar Claro / Escuro
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-abrir-modal-temas" onclick="abrirModalTemas()" title="Abrir biblioteca flutuante de temas">
+              <i class="ti ti-palette"></i> Escolher Tema
+            </button>
+          </div>
         </div>
+        <div class="help-text" style="margin-bottom:.75rem">Personalize o modo Claro/Escuro, o tema visual e a cor de destaque do painel. A noz do esquilo e os gráficos acompanham automaticamente.</div>
+        <div class="config-tema-resumo" id="config-tema-resumo" onclick="abrirModalTemas()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalTemas();}" title="Clique para abrir o seletor de temas"></div>
       </div>
       <div class="card">
         <div class="card-title" style="margin-bottom:.75rem">Categorias &amp; Subcategorias (Hierarquia)</div>
@@ -1398,7 +1473,16 @@
 <!-- TELA DE BLOQUEIO (PIN) -->
 <div id="tela-bloqueio" role="dialog" aria-modal="true" aria-label="App bloqueado">
   <div class="bloqueio-card">
-    <img id="bloqueio-logo" src="cofin-icon.svg" alt="COFIN">
+    <svg id="bloqueio-logo" class="squirrel-logo" viewBox="0 0 1635 2691" preserveAspectRatio="xMidYMid meet" role="img" aria-label="COFIN" xmlns="http://www.w3.org/2000/svg">
+      <g>
+        <path class="squirrel-body" d="M1205.391,2408.123c-0.055,-5.352 2.408,-4.745 2.354,-10.052c-0.113,-11.057 -2.9,-10.378 -2.572,-11.239c0.653,-1.714 48.401,-46.158 60.245,-97.614c29.876,-129.799 -27.11,-236.109 -114.343,-367.746c-18.32,-27.645 -14.602,-32.072 6.782,-57.477c4.651,-5.525 34.684,-41.204 46.156,-77.582c34.559,-109.581 -44.801,-165.735 -65.565,-259.81c-20.275,-91.861 -27.106,-101.922 -15.226,-135.284c43.693,-122.703 13.392,-205.698 -8.909,-262.053c-14.806,-37.414 -21.683,-57.425 -51.049,-29.908c-56.619,53.056 -82.969,95.302 -104.516,141.722c-18.176,39.158 -45.81,6.949 -122.704,-3.365c-111.636,-14.974 -192.365,15.287 -204.441,18.704c-34.698,9.815 -37.205,-5.109 -54.925,-42.899c-4.628,-9.87 -24.799,-52.887 -82.482,-108.469c-18.685,-18.005 -19.364,-28.728 -41.935,-16.058c-7.227,4.057 -42.769,84.055 -48.267,152.341c-7.223,89.703 17.022,136.476 23.847,162.838c2.478,9.573 6.248,24.134 -18.527,122.209c-22.224,87.976 -53.587,95.05 -68.85,163.641c-28.706,129.001 69.239,171.386 68.169,205.244c-0.57,18.041 -43.86,68.184 -65.02,108.664c-61.691,118.018 -80.233,178.44 -60.247,274.835c19.902,95.987 74.881,97.987 58.681,119.618c-10.918,14.579 -36.573,-10.829 -73.636,-46.087c-16.337,-15.541 -204.779,-169.486 -181.827,-429.507c2.238,-25.359 11.045,-125.12 112.564,-297.648c124.309,-211.258 43.204,-365.814 -36.641,-490.292c-93.315,-145.476 -88.794,-148.062 -96.412,-164.086c-137.643,-289.499 -52.03,-607.106 179.973,-797.671c163.862,-134.594 348.673,-161.481 357.199,-162.824c297.844,-46.906 487.788,80.541 537.336,107.613c17.612,9.623 22.234,6.352 23.377,18.273c2.159,22.525 -11.643,10.661 -55.812,9.574c-176.74,-4.352 -360.134,110.005 -364.188,317.915c-4.215,216.204 198.296,344.208 311.804,419.459c77.985,51.7 193.133,110.258 334.316,240.056c83.168,76.461 144.467,183.825 158.029,211.429c220.198,448.216 -39.549,805.048 -120.573,893.204c-85.272,92.777 -134.009,122.341 -143.22,129.425c-62.128,47.779 -61.801,48.206 -68.131,50.671c-3.36,1.309 -7.456,-1.073 -10.816,0.236Z"/>
+        <path class="squirrel-acorn squirrel-acorn-body" d="M807.386,2657.43c-45.017,30.054 -53.013,50.382 -91.599,12.388c-45.666,-44.966 -93.553,-57.141 -126.425,-105.563c-4.44,-6.54 -49.35,-72.696 -35.369,-92.267c6.105,-8.546 77.221,-16.854 68.633,-86.296c-5.055,-40.871 -41.483,-63.123 -47.046,-66.521c-26.586,-16.24 -14.335,-29.76 16.07,-36.974c156.845,-37.213 361.101,6.773 375.242,25.681c0.964,1.288 7.493,10.019 0.407,20.106c-0.304,0.433 -20.016,11.597 -32.985,32.86c-13.511,22.151 -15.316,72.888 24.829,92.23c23.549,11.346 41.06,14.737 16.739,57.9c-45.065,79.978 -67.3,98.063 -168.497,146.456Z"/>
+        <path class="squirrel-acorn squirrel-acorn-cap" d="M713.574,2038.193c35.252,-3.57 42.047,-0.026 54.606,-33.392c2.726,-7.242 24.429,-64.902 55.193,-79.43c30.537,-14.421 54.755,22.342 55.223,23.485c16.31,39.894 -51.836,47.742 -44.982,83.821c5.314,27.973 37.039,-8.74 152.349,66.845c62.049,40.673 66.331,118.798 51.182,149.176c-22.337,44.791 -52.645,15.806 -106.24,1.914c-223.731,-57.991 -358.84,-1.518 -381.284,2.246c-51.333,8.608 -50.303,-81.311 -22.504,-122.22c51.481,-75.758 182.366,-91.728 186.458,-92.443Z"/>
+        <path class="squirrel-body" d="M567.045,1509.382c4.092,5.331 22.489,19.695 29.575,71.535c13.735,100.482 -90.667,85.046 -106.21,15.568c-16.365,-73.151 29.604,-120.486 70.127,-93.199c2.466,1.66 4.043,4.436 6.509,6.096Z"/>
+        <path class="squirrel-body" d="M820.924,1708.842c5.26,2.693 11.247,3.769 16.507,6.462c20.133,10.306 19.091,42.745 -1.177,58.13c-30.756,23.346 -36.992,19.411 -41.405,40.228c-1.282,6.046 -0.119,22.763 -9.516,32.93c-0.47,0.508 -23.881,19.034 -29.268,-19.726c-5.05,-36.334 -13.982,-32.172 -43.703,-53.549c-23.339,-16.786 -38.419,-73.415 68.711,-69.193c20.033,0.789 19.692,1.796 39.851,4.719Z"/>
+        <path class="squirrel-body" d="M1058.232,1568.164c-0.318,2.728 1.298,45.508 -29.356,71.2c-29.382,24.626 -104.521,16.296 -72.316,-85.42c25.08,-79.21 92.267,-73.087 100.944,0.141c0.553,4.666 0.175,9.412 0.728,14.079Z"/>
+      </g>
+    </svg>
     <div style="font-size:20px;font-weight:700;margin:.6rem 0 .2rem">COFIN</div>
     <div style="font-size:13px;opacity:.8;margin-bottom:1rem">Digite seu PIN para entrar</div>
     <input type="password" id="bloqueio-pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••" oninput="this.value=this.value.replace(/\D/g,'')" onkeydown="seEnviar(event, tentarDesbloquear)">
@@ -1944,25 +2028,29 @@
       <div class="patch-notes-hero">
         <div class="patch-notes-hero-info">
           <div class="patch-notes-edition">COFIN Enterprise Edition</div>
-          <div class="patch-date-label" id="patch-notes-date">Atualização de Novembro de 2026</div>
+          <div class="patch-date-label" id="patch-notes-date">Atualização de Dezembro de 2026</div>
         </div>
-        <span class="patch-version-pill" id="patch-notes-version-badge"><i class="ti ti-rocket"></i> v1.7.0</span>
+        <span class="patch-version-pill" id="patch-notes-version-badge"><i class="ti ti-rocket"></i> v1.7.5</span>
       </div>
 
       <div class="patch-section">
         <div class="patch-section-title">✨ Novo</div>
         <ul class="patch-list" id="patch-list-novo">
           <li>
-            <strong class="patch-item-title">Cérebro de Categorias na Nuvem (GitHub Gist Privado)</strong>
-            <span class="patch-item-desc">Sincronize automaticamente Categorias, Regras de Auto-Categorização e Memória Silenciosa entre computadores via Gist estritamente privado (<code>cofin-cerebro.json</code>), com token isolado no <code>.env</code>, autodescoberta no 2º PC, tombstones de exclusão, portabilidade de contas por nome e toast de reprocessamento em 1 clique.</span>
+            <strong class="patch-item-title">Biblioteca de 9 Temas (Padrão Securo) + Contraste WCAG</strong>
+            <span class="patch-item-desc">Novo modal flutuante em grade 3×3 em <strong>Configurações → Aparência</strong> com 9 paletas (<strong>COFIN</strong>, <strong>Oceano</strong>, <strong>Floresta</strong>, <strong>Pôr do sol</strong>, <strong>Grafite</strong>, <strong>Meia-noite</strong>, <strong>Terminal</strong>, <strong>Nebulosa</strong> e <strong>Alto contraste</strong>), modos <strong>Claro</strong>, <strong>Escuro</strong> e <strong>Sistema</strong>, variável <code>--accent-fg</code> garantindo leitura em 100% dos filtros/botões ativos e noz do logotipo do esquilo (<code>Squirrel.svg</code>) reativa ao tema.</span>
           </li>
           <li>
-            <strong class="patch-item-title">Hidratação Automática do Histórico</strong>
-            <span class="patch-item-desc">Antes do sincronismo com o GitHub Gist, o COFIN extrai automaticamente os padrões já classificados em <code>STATE.lancamentos</code> para a memória silenciosa sem sobrescrever escolhas manuais nem ressuscitar itens excluídos.</span>
+            <strong class="patch-item-title">Dashboard Modular em 12 Colunas, Redimensionamento por Arraste &amp; Seletor Rápido</strong>
+            <span class="patch-item-desc">No modo <strong>Personalizar Dashboard</strong>, arraste as bordas direita e inferior para redimensionar widgets livremente (com alça vertical, botão rápido <code>↔</code> e redesenho automático dos gráficos), controle o tamanho dos KPIs (<code>Compacto</code>, <code>Normal</code>, <code>Ampliado</code>), oculte/reexiba blocos e navegue pelos meses com o seletor compacto (<code>Dez 2026</code>) e popover de grade mensal/anual.</span>
           </li>
           <li>
-            <strong class="patch-item-title">Auto-Categorização v2 com Metadados Pluggy (CNAE &amp; CPF/CNPJ)</strong>
-            <span class="patch-item-desc">Classificação mais precisa aproveitando CNAE, dados do lojista, proteção para Pix entre pessoas físicas (<code>#pessoa</code>), Memória Histórica por Tokens/Jaccard, Aprendizado Silencioso Automático e botão <strong>Auto-Classificar Pendentes</strong> direto na Triagem.</span>
+            <strong class="patch-item-title">Construtor Avançado de Regras (Lógica E/OU &amp; Prioridade)</strong>
+            <span class="patch-item-desc">Crie regras com múltiplas condições (<code>Descrição</code>, <code>Tipo</code>, <code>Valor</code>) combinadas por <strong>E</strong> / <strong>OU</strong>, nome personalizado, prioridade numérica, prévia ao vivo e aplicação imediata aos lançamentos compatíveis (sincronizado via GitHub Gist).</span>
+          </li>
+          <li>
+            <strong class="patch-item-title">Identidade Visual com Esquilo SVG &amp; Sidebar Retrátil Alinhada</strong>
+            <span class="patch-item-desc">Logo do esquilo sempre visível e alinhada no mesmo eixo entre sidebar aberta e recolhida, clique na logo retornando ao Dashboard, seta <code>&lt;</code> / <code>&gt;</code> centralizada na borda direita no hover e cabeçalho alinhado com a barra superior da página.</span>
           </li>
         </ul>
       </div>
@@ -1971,12 +2059,12 @@
         <div class="patch-section-title">🛠️ Melhorado/Corrigido</div>
         <ul class="patch-list" id="patch-list-melhorado">
           <li>
-            <strong class="patch-item-title">Estornos e Créditos no Cartão de Crédito</strong>
-            <span class="patch-item-desc">Estornos no cartão agora respeitam o dia de fechamento da fatura, abatem corretamente despesas, fatura e limite disponível (em vez de inflar receitas), são auto-categorizados na categoria de despesa correspondente e exibem selo discreto <code>Estorno</code> com valor <code>+ R$</code> em verde.</span>
+            <strong class="patch-item-title">Triagem, Titulares, Tarifas e Juros &amp; Abatimento de Devoluções</strong>
+            <span class="patch-item-desc">Reconhecimento automático de transferências internas entre titulares (<code>STATE.titularesContas</code>), nova categoria dedicada <code>Tarifas e Juros</code>, abatimento correto de devoluções de Pix e estornos bancários, neutralização de liquidações técnicas e Dicionário BR ampliado (<code>Jaé</code>, <code>Lalamove</code>, <code>Kalunga</code>, <code>Cardif</code>).</span>
           </li>
           <li>
-            <strong class="patch-item-title">Trava Estrita de Tipo &amp; Limpeza de PIX no Crédito</strong>
-            <span class="patch-item-desc">Impede despesas de caírem em categorias de receita (e vice-versa) e neutraliza automaticamente o repasse técnico de <strong>PIX no Crédito</strong> na conta corrente antes da triagem e dos totais mensais.</span>
+            <strong class="patch-item-title">Modal de Revisão de Importação (Pluggy/OFX) &amp; Changelog</strong>
+            <span class="patch-item-desc">Layout amplo em 2 andares com suporte a transferências internas unilaterais sem duplicação de saldo, trava total de movimentação de widgets fora do modo de edição e correção de quebra em <code>&lt;code&gt;</code> inline no Patch Notes (<code>cofin-cerebro.json</code>).</span>
           </li>
         </ul>
       </div>
@@ -1985,7 +2073,7 @@
         <div class="patch-section-title">🗑️ Removido</div>
         <ul class="patch-list" id="patch-list-removido">
           <li>
-            <span class="patch-item-desc">Ruídos operacionais de repasse de PIX no Crédito da fila de triagem e falsos positivos de categoria por correspondência parcial sem fronteira de palavra.</span>
+            <span class="patch-item-desc">Seletor de tema redundante da barra superior (movido para o modal flutuante em Configurações), subtítulo excedente da marca na sidebar e cores <code>#fff</code> fixas sobre acentos claros que prejudicavam o contraste.</span>
           </li>
         </ul>
       </div>
@@ -2163,8 +2251,8 @@
 <!-- MODAL UNIFICADO DE REVISÃO DE IMPORTAÇÃO (PLUGGY & OFX - VALIDAÇÃO HUMANA) -->
 <div class="modal-bg" id="modal-revisao-importacao" data-legacy-id="modal-revisao-ofx" onclick="if(event.target === this) cancelarRevisaoImportacao()">
   <div class="modal wide ofx-revisao-modal">
-    <div class="modal-head">
-      <div>
+    <div class="modal-head ofx-revisao-head">
+      <div style="min-width:0;flex:1">
         <div class="modal-title" id="revisao-importacao-titulo" style="display:flex;align-items:center;gap:8px">
           <i class="ti ti-checklist" style="color:var(--accent);font-size:19px"></i>
           <span>Revisão de Importação</span>
@@ -2178,15 +2266,17 @@
       </button>
     </div>
 
-    <div class="ofx-resumo-banner ofx-revisao-topo" id="ofx-revisao-resumo">
-      <!-- Conta vinculada, origem (PLUGGY/OFX), período, novas vs duplicadas -->
+    <div class="ofx-revisao-scroll-body">
+      <div class="ofx-resumo-banner ofx-revisao-topo" id="ofx-revisao-resumo">
+        <!-- Conta vinculada, origem (PLUGGY/OFX), período, novas vs duplicadas -->
+      </div>
+
+      <div class="ofx-revisao-list" id="ofx-revisao-lista" role="region" aria-label="Transações para revisão">
+        <!-- Cards de revisão em 2 andares: Data, Descrição, Valor e controles de classificação -->
+      </div>
     </div>
 
-    <div class="ofx-revisao-list" id="ofx-revisao-lista" role="region" aria-label="Transações para revisão">
-      <!-- Bento cards de revisão: Data, Descrição, Valor e <select> de Categoria -->
-    </div>
-
-    <div class="modal-actions" style="margin-top:1rem">
+    <div class="modal-actions ofx-revisao-footer">
       <button type="button" class="btn" onclick="cancelarRevisaoImportacao()">Cancelar</button>
       <button type="button" class="btn btn-primary" id="btn-confirmar-revisao-ofx" onclick="confirmarESalvarRevisaoImportacao()">
         <i class="ti ti-device-floppy"></i> Confirmar e Salvar
@@ -2242,7 +2332,7 @@
           <i class="ti ti-sparkles" style="color:var(--accent);font-size:18px"></i>
           <span>Nova Regra de Auto-Categorização</span>
         </div>
-        <div class="help-text">A regra avalia a descrição bruta e o núcleo normalizado (sem ruídos bancários).</div>
+        <div class="help-text">Combine múltiplas condições com lógica E/OU, defina prioridade e visualize o impacto antes de salvar.</div>
       </div>
       <button type="button" class="modal-close" onclick="fecharModal('modal-regra-categoria')" title="Fechar">
         <i class="ti ti-x"></i>
@@ -2253,55 +2343,47 @@
 
     <div class="form-row">
       <div class="fg" style="flex:2">
-        <label for="regra-modal-padrao">Padrão / Estabelecimento *</label>
-        <input type="text" id="regra-modal-padrao" placeholder="Ex: uber, ifood, drogasil, padaria central" oninput="atualizarPreviewRegraModal()">
+        <label for="regra-modal-nome">Nome da regra</label>
+        <input type="text" id="regra-modal-nome" placeholder="Ex: Corridas Uber acima de R$ 20, Assinaturas Streaming" oninput="atualizarPreviewRegraModal()">
       </div>
       <div class="fg" style="flex:1">
-        <label for="regra-modal-modo">Modo de Match</label>
-        <select id="regra-modal-modo" onchange="atualizarPreviewRegraModal()">
-          <option value="contem">Contém</option>
-          <option value="comeca_com">Começa com</option>
-          <option value="exato">Exato</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="form-row">
-      <div class="fg">
-        <label for="regra-modal-tipo">Tipo</label>
-        <select id="regra-modal-tipo" onchange="atualizarCategoriasModalRegra(); atualizarPreviewRegraModal()">
-          <option value="todos">Todos (Receitas e Despesas)</option>
-          <option value="despesa">Apenas Despesas</option>
-          <option value="receita">Apenas Receitas</option>
-        </select>
-      </div>
-      <div class="fg">
-        <label for="regra-modal-conta">Conta / Cartão (opcional)</label>
-        <select id="regra-modal-conta" onchange="atualizarPreviewRegraModal()">
-          <option value="">Todas as contas</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="form-row tri">
-      <div class="fg">
-        <label for="regra-modal-vmin">Valor Mín. (opcional)</label>
-        <input type="text" id="regra-modal-vmin" placeholder="R$ 0,00" oninput="maskMoeda(this); atualizarPreviewRegraModal()">
-      </div>
-      <div class="fg">
-        <label for="regra-modal-vmax">Valor Máx. (opcional)</label>
-        <input type="text" id="regra-modal-vmax" placeholder="Sem limite" oninput="maskMoeda(this); atualizarPreviewRegraModal()">
-      </div>
-      <div class="fg">
         <label for="regra-modal-prioridade">Prioridade (1 = mais alta)</label>
-        <input type="number" id="regra-modal-prioridade" value="100" min="1" max="9999" step="1">
+        <input type="number" id="regra-modal-prioridade" value="100" min="1" max="9999" step="1" oninput="atualizarPreviewRegraModal()">
+      </div>
+    </div>
+
+    <div class="regra-condicoes-box">
+      <div class="regra-condicoes-head">
+        <div class="regra-condicoes-titulo">
+          <i class="ti ti-filter"></i>
+          <span>Condições</span>
+        </div>
+        <div class="regra-condicoes-head-acoes">
+          <div class="regra-logic-group" role="group" aria-label="Lógica entre condições">
+            <button type="button" class="regra-logic-btn active" id="regra-logic-and" onclick="definirOperadorLogicoRegraModal('AND')" title="Todas as condições devem ser atendidas">E (todas)</button>
+            <button type="button" class="regra-logic-btn" id="regra-logic-or" onclick="definirOperadorLogicoRegraModal('OR')" title="Qualquer condição atendida dispara a regra">OU (qualquer)</button>
+          </div>
+          <input type="hidden" id="regra-modal-operador" value="AND">
+          <button type="button" class="btn btn-sm" onclick="adicionarCondicaoRegraModal()" title="Adicionar nova condição">
+            <i class="ti ti-plus"></i> Condição
+          </button>
+        </div>
+      </div>
+      <div class="regra-condicoes-lista" id="regra-modal-condicoes-lista"></div>
+      <div class="regra-condicoes-extra">
+        <div class="fg" style="margin:0;flex:1">
+          <label for="regra-modal-conta">Restringir à Conta / Cartão (opcional)</label>
+          <select id="regra-modal-conta" onchange="atualizarPreviewRegraModal()">
+            <option value="">Todas as contas</option>
+          </select>
+        </div>
       </div>
     </div>
 
     <div class="form-row">
       <div class="fg" style="flex:2">
         <label for="regra-modal-categoria">Categoria / Subcategoria *</label>
-        <select id="regra-modal-categoria"></select>
+        <select id="regra-modal-categoria" onchange="atualizarPreviewRegraModal()"></select>
       </div>
       <div class="fg" style="flex:1">
         <label for="regra-modal-tag">Tag automática (opcional)</label>
@@ -2325,9 +2407,13 @@
     <div class="regra-live-preview" id="regra-live-preview">
       <div class="regra-live-preview-head">
         <i class="ti ti-radar-2"></i>
-        <span id="regra-live-preview-count">Digite um padrão para visualizar quantos lançamentos correspondem.</span>
+        <span id="regra-live-preview-count">Adicione ao menos uma condição para visualizar quantos lançamentos correspondem.</span>
       </div>
       <div class="regra-live-preview-exemplos" id="regra-live-preview-exemplos"></div>
+      <label class="regra-aplicar-agora-chk">
+        <input type="checkbox" id="regra-modal-aplicar-agora">
+        <span id="regra-modal-aplicar-agora-label">Aplicar imediatamente aos lançamentos compatíveis ao salvar</span>
+      </label>
     </div>
 
     <div class="modal-actions" style="margin-top:1rem">
@@ -2430,6 +2516,38 @@
         </button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- MODAL FLUTUANTE DE TEMAS (GRADE 3x3 PADRÃO SECURO) -->
+<div class="modal-bg" id="modal-temas" onclick="if(event.target === this) fecharModal('modal-temas')">
+  <div class="modal tema-modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" style="display:flex;align-items:center;gap:8px">
+          <i class="ti ti-palette" style="color:var(--accent);font-size:18px"></i>
+          <span>Temas</span>
+        </div>
+        <div class="help-text">Escolha o modo e a paleta do painel. A noz do esquilo e os gráficos atualizam na hora.</div>
+      </div>
+      <button type="button" class="modal-close" onclick="fecharModal('modal-temas')" title="Fechar" aria-label="Fechar">
+        <i class="ti ti-x"></i>
+      </button>
+    </div>
+
+    <div class="modal-tema-segmented" role="group" aria-label="Modo de aparência">
+      <button type="button" class="modal-tema-seg-btn" id="modal-tema-mode-light" onclick="selecionarModoTema('light', true)" aria-pressed="false">
+        <i class="ti ti-sun"></i><span>Claro</span>
+      </button>
+      <button type="button" class="modal-tema-seg-btn active" id="modal-tema-mode-dark" onclick="selecionarModoTema('dark', true)" aria-pressed="true">
+        <i class="ti ti-moon"></i><span>Escuro</span>
+      </button>
+      <button type="button" class="modal-tema-seg-btn" id="modal-tema-mode-system" onclick="selecionarModoTema('system', true)" aria-pressed="false">
+        <i class="ti ti-device-desktop"></i><span>Sistema</span>
+      </button>
+    </div>
+
+    <div class="modal-tema-grid-3x3" id="modal-temas-grid"></div>
   </div>
 </div>
 

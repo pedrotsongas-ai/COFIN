@@ -2,13 +2,14 @@
   <img src="cofin-icon.svg" alt="COFIN Logo" width="84" height="84" />
   <h1>COFIN — Controle Financeiro Pessoal & Familiar</h1>
   <p>
-    <strong>Aplicativo Desktop Offline-First em Electron</strong> com Motor de Auto-Categorização v2 (CNAE + Aprendizado Silencioso),
+    <strong>Aplicativo Desktop Offline-First em Electron</strong> com Dashboard Modular em 12 Colunas Redimensionável,
+    Biblioteca de 9 Temas (Claro, Escuro e Sistema com Contraste WCAG), Motor de Auto-Categorização v2 (CNAE + Regras E/OU + Aprendizado Silencioso),
     Cérebro de Categorias na Nuvem via GitHub Gist Privado, Open Finance Híbrido (Pluggy v2 + OFX Drag &amp; Drop),
     integração Make.com + OneDrive, sincronização familiar P2P em rede local, OCR nativo, Shadow Vault e atualizações OTA via GitHub Releases.
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/vers%C3%A3o-1.7.0-1A6FE0?style=for-the-badge" alt="Versão 1.7.0" />
+    <img src="https://img.shields.io/badge/vers%C3%A3o-1.7.5-1A6FE0?style=for-the-badge" alt="Versão 1.7.5" />
     <img src="https://img.shields.io/badge/Electron-32.0-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 32" />
     <img src="https://img.shields.io/badge/Windows-NSIS%20Installer-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows NSIS" />
     <img src="https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?style=for-the-badge&logo=github-actions&logoColor=white" alt="GitHub Actions" />
@@ -20,7 +21,7 @@
 
 ## Sumário
 
-1. [Novidades da v1.7.0](#1-novidades-da-v170)
+1. [Novidades da v1.7.5](#1-novidades-da-v175)
 2. [Instalação e Primeiros Passos](#2-instalação-e-primeiros-passos)
 3. [Guia Passo a Passo de Uso do Painel](#3-guia-passo-a-passo-de-uso-do-painel)
 4. [Motor de Auto-Categorização v2 com Aprendizado](#4-motor-de-auto-categorização-v2-com-aprendizado)
@@ -35,15 +36,25 @@
 
 ---
 
-## 1. Novidades da v1.7.0
+## 1. Novidades da v1.7.5
 
+* **Biblioteca de 9 Temas (Padrão Securo) & Contraste WCAG (`--accent-fg`):** Novo modal flutuante de temas em grade 3×3 acessado em **Configurações → Aparência**, oferecendo 9 paletas (**COFIN**, **Oceano**, **Floresta**, **Pôr do sol**, **Grafite**, **Meia-noite**, **Terminal**, **Nebulosa** e **Alto contraste**) com suporte completo aos modos **Claro**, **Escuro** e **Sistema** (`matchMedia` em tempo real). A variável dedicada `--accent-fg` (com fallback por luminância sRGB) garante legibilidade WCAG em 100% dos botões primários, pílulas/filtros segmentados ativos e badges — incluindo acentos claros como **Grafite** no modo escuro.
+* **Identidade Visual com Esquilo SVG (`Squirrel.svg`) & Sidebar Retrátil Alinhada:** Logotipo do esquilo integrado inline com a noz adaptando-se automaticamente à cor de acento de cada tema (`--squirrel-acorn-color`), mantendo o mesmo eixo de alinhamento tanto com a sidebar aberta quanto recolhida, clique na logo retornando ao Dashboard, cabeçalho alinhado na mesma altura da barra superior (`--header-h: 60px`) e botão `<` / `>` centralizado na borda direita visível no hover.
+* **Dashboard Modular em 12 Colunas, Redimensionamento por Arraste & Seletor Rápido de Período:**
+  * Seletor compacto de mês/ano abreviado (ex.: `Dez 2026`, `Jan 2026`) com setas `<` / `>`, atalho `Hoje` e popover de grade mensal/anual.
+  * Modo **Personalizar Dashboard** sobre grade fluida de 12 colunas: arraste a alça vertical na borda direita para ajustar largura em colunas (`ew-resize` + badge `6/12`), use o botão rápido `↔` (`6/12` ↔ `12/12`), redimensione a altura na borda inferior (`ns-resize`, duplo clique para `auto`), escolha o tamanho dos KPIs (`Compacto`, `Normal`, `Ampliado`), reordene/oculte widgets e restaure o padrão em 1 clique — com movimentação travada fora do modo de edição, redesenho automático dos gráficos (`ResizeObserver`) e persistência em `STATE.layoutDashboard`.
+* **Construtor Avançado de Regras (`E`/`OU`, Prioridade & Aplicação Imediata):** Regras de auto-categorização agora suportam nome personalizado, prioridade numérica e múltiplas condições (`Descrição contém`, `começa com`, `exata`, `Tipo é`, `Valor maior/menor que`) combináveis com lógica **`E`** ou **`OU`**, prévia ao vivo, aplicação imediata nos lançamentos compatíveis ao salvar e sincronização completa via GitHub Gist.
+* **Refinamentos de Triagem, Titulares, `Tarifas e Juros` & Devoluções:** Reconhecimento automático de transferências internas entre titulares (`STATE.titularesContas`, sincronizado no Gist), nova categoria dedicada **`Tarifas e Juros`**, abatimento correto de devoluções de Pix e estornos bancários (sem inflar receitas), neutralização de liquidações técnicas e Dicionário BR ampliado (`Jaé / CBD Bilhete Digital`, `Lalamove`, `Kalunga`, `Copiadora`, `Cardif Seguros`).
+* **Modal de Revisão de Importação (Pluggy/OFX) Reformulado:** Layout amplo em 2 andares com cabeçalho e rodapé fixos, inferência automática da conta contraparte e salvamento seguro de transferências internas unilaterais sem bloqueio nem duplicação artificial de saldo.
+
+<details>
+<summary><strong>Ver novidades anteriores (v1.7.0, v1.6.0 e v1.5.0)</strong></summary>
+
+### v1.7.0
 * **Cérebro de Categorias na Nuvem (GitHub Gist Privado):** Sincronização bidirecional automática de **Categorias/Subcategorias**, **Regras (`STATE.regrasCategoria`)** e **Memória Silenciosa (`STATE.memoriaCategorias`)** entre múltiplos computadores usando um Gist estritamente privado (`cofin-cerebro.json`). O Personal Access Token (`GITHUB_GIST_TOKEN`) e o `GITHUB_GIST_ID` ficam isolados no `.env` via IPC, com autodescoberta no 2º computador, tombstones para impedir ressurreição de itens excluídos, portabilidade automática de `contaId` por `contaNome`, debounce de 5 segundos e toast de reprocessamento em 1 clique.
 * **Hidratação Automática do Histórico (`hidratarMemoriaDoHistorico`):** Antes do merge/push com o GitHub Gist, o COFIN extrai de forma leve e idempotente os padrões já classificados em `STATE.lancamentos` para `STATE.memoriaCategorias` (com `origem: 'historico'`), preservando escolhas manuais explícitas e tombstones.
 * **Motor de Auto-Categorização v2 (Pluggy CNAE, CPF/CNPJ & Memória Silenciosa):** Aproveitamento dos metadados da API v2 da Pluggy (`cnae`, `merchantName`, `merchantCnpj`, `contraparteTipo`), **Trava Estrita de Tipo** (Receita vs. Despesa), **Memória Histórica por Tokens/Jaccard**, **Aprendizado Silencioso Automático**, **Dicionário Brasileiro ampliado** com fronteira de palavra (`\b`), neutralização prévia de repasses técnicos de **PIX no Crédito** e botão **Auto-Classificar Pendentes** na Triagem.
 * **Tratamento Correto de Estornos em Cartão de Crédito:** Créditos/estornos no cartão (`CREDIT` + `receita`) agora respeitam o dia de fechamento da fatura, abatem corretamente despesas, fatura e limite disponível (sem inflar receitas no mês), são auto-categorizados como despesa efetiva e recebem selo discreto `Estorno` + valor `+ R$` em verde.
-
-<details>
-<summary><strong>Ver novidades anteriores (v1.6.0 e v1.5.0)</strong></summary>
 
 ### v1.6.0
 * **Drill-Down Interativo no Dashboard e Relatórios:** Clique em KPIs, Contas Bancárias, Cartões de Crédito, barras do gráfico de 6 meses, Top 3 Gastos, Anti-Metas, Pendentes e gráficos de Relatórios para ir direto à aba **Lançamentos** com os filtros já aplicados e banner de limpeza em 1 clique.
@@ -67,7 +78,7 @@
 
 ### Opção A — Instalador Windows (Recomendado)
 1. Acesse a aba **[Releases](https://github.com/pedrotsongas-ai/COFIN/releases)** do repositório.
-2. Baixe o instalador mais recente: **`COFIN-Setup-1.7.0.exe`**.
+2. Baixe o instalador mais recente: **`COFIN-Setup-1.7.5.exe`**.
 3. Execute o instalador e conclua o assistente. A partir daí, futuras atualizações chegam automaticamente via **Auto-Update OTA**.
 
 ### Opção B — Executar a partir do Código-Fonte
@@ -101,7 +112,7 @@ npm start
 * **Patrimônio Total:** Soma consolidada de todas as contas bancárias (`saldoInicial + entradas efetivadas − saídas efetivadas`).
 * **Receitas no mês / Despesas no mês / Resultado / Taxa de Poupança:** Calculados apenas sobre os lançamentos reais da competência do mês atual (sem transferências internas, sem pagamentos de fatura duplicados, sem despesas já reembolsadas e sem `saldoInicial`).
 * **Saldo por Conta & Cartões:** Exibe o saldo individual de cada conta bancária e o resumo da fatura atual de cada cartão (com barra de limite e botão rápido de quitação).
-* **Personalização:** Arraste os cards e KPIs do Dashboard para reorganizar a ordem como preferir.
+* **Navegação Rápida & Personalização:** Alterne o mês de competência pelo seletor compacto (`Dez 2026`, setas `<` / `>`, atalho `Hoje` e grade mensal/anual), clique em **Personalizar** para reordenar, ocultar/reexibir, ajustar o tamanho dos KPIs (`Compacto`, `Normal`, `Ampliado`) ou redimensionar cada widget arrastando as bordas sobre a grade de 12 colunas, e personalize entre os **9 temas (Claro, Escuro ou Sistema)** em **Configurações → Aparência**.
 
 ### Passo 3 — Registre, Filtre e Organize Lançamentos
 1. Na aba **Lançamentos** (ou via **`Ctrl + N`**), crie receitas ou despesas manualmente, com suporte a **parcelamento**, **divisão em múltiplas categorias (Split)**, **rachar conta (Split Bill)**, **reembolsável**, **garantia** e **anexo/comprovante** (visualizável em Split-View 50/50).
@@ -122,9 +133,9 @@ npm start
 
 Ao importar transações (Pluggy, OFX ou Planilha na Nuvem), o COFIN neutraliza previamente ruídos operacionais (como o repasse de **PIX no Crédito** na conta corrente) e executa um **funil em 4 camadas** com **Trava Estrita de Tipo** (nunca classificando uma despesa em categoria de receita ou vice-versa, exceto estornos de cartão tratados como despesa efetiva):
 
-1. **Camada 1 — Regras do Usuário (`STATE.regrasCategoria`):** Avalia regras ativas por **prioridade** e especificidade (`Exato` > `Começa com` > `Contém`), checando tipo, conta, faixa de valor, descrição bruta e núcleo normalizado. Pode aplicar **categoria/subcategoria**, **tag automática** e **apelido de descrição** (preservando sempre `descricaoOriginal`).
+1. **Camada 1 — Regras do Usuário (`STATE.regrasCategoria`):** Avalia regras ativas por **prioridade** e especificidade (`Exato` > `Começa com` > `Contém`), suportando **múltiplas condições com lógica `E` / `OU`** (`Descrição`, `Tipo`, `Valor`), conta, descrição bruta e núcleo normalizado. Pode aplicar **categoria/subcategoria**, **tag automática** e **apelido de descrição** (preservando sempre `descricaoOriginal`).
 2. **Camada 2 — Memória Silenciosa & Memória Histórica por Tokens (`STATE.memoriaCategorias`):** Consulta o aprendizado silencioso gravado automaticamente em edições manuais (e hidratado do histórico anterior via `hidratarMemoriaDoHistorico`) e busca transações similares no histórico por núcleo, marca específica e similaridade de tokens (Jaccard).
-3. **Camada 3 — Metadados Pluggy v2 (CNAE & CPF/CNPJ) + Dicionário BR:** Aproveita o código **CNAE**, dados do lojista (`merchantName`/`merchantCnpj`), proteção de Pix entre pessoas físicas (`#pessoa`), categorias nativas do Open Finance e Dicionário Brasileiro ampliado com correspondência segura por fronteira de palavra (`\b`).
+3. **Camada 3 — Metadados Pluggy v2 (CNAE & CPF/CNPJ) + Dicionário BR & Titulares:** Aproveita o código **CNAE**, dados do lojista (`merchantName`/`merchantCnpj`), detecção de transferências internas entre titulares (`STATE.titularesContas`), proteção de Pix entre pessoas físicas (`#pessoa`), abatimento de devoluções de Pix/estornos bancários, categoria dedicada `Tarifas e Juros`, categorias nativas do Open Finance e Dicionário Brasileiro ampliado com correspondência segura por fronteira de palavra (`\b`).
 4. **Camada 4 — Fila `"A Classificar"`:** O que não for reconhecido com confiança vai para a fila **A Classificar** (badge âmbar), evitando misturar itens desconhecidos em *"Outros"*.
 
 ### Como treinar o motor sem esforço
@@ -282,23 +293,24 @@ O COFIN possui uma camada global inteligente de **Drag & Drop** ativa em qualque
 ### Scripts disponíveis
 ```bash
 npm start     # Inicia o COFIN em modo de desenvolvimento (Electron)
-npm run dist  # Gera o instalador Windows NSIS em dist/COFIN-Setup-1.7.0.exe
+npm run dist  # Gera o instalador Windows NSIS em dist/COFIN-Setup-1.7.5.exe
 ```
 
 ### Pipeline Automatizado CI/CD ([`.github/workflows/release.yml`](.github/workflows/release.yml))
-Todo push de tag semântica `v*` (ex.: `v1.7.0`) dispara o GitHub Actions em `windows-latest`:
+Todo push de tag semântica `v*` (ex.: `v1.7.5`) dispara o GitHub Actions em `windows-latest`:
 1. `npm ci` usando o `package-lock.json` versionado;
 2. Validação de sintaxe em `main.js`, `preload.js` e `app.js` via `node --check`;
-3. Empacotamento NSIS e publicação automática no **GitHub Releases** (`COFIN-Setup-1.7.0.exe`, `.blockmap` e `latest.yml`) para entrega **Auto-Update OTA**.
+3. Empacotamento NSIS e publicação automática no **GitHub Releases** (`COFIN-Setup-1.7.5.exe`, `.blockmap` e `latest.yml`) para entrega **Auto-Update OTA**.
 
 ### Estrutura do Repositório
 ```text
 COFIN/
 ├── .github/workflows/release.yml   # CI/CD Windows NSIS + publicação OTA
 ├── build/icon.ico                  # Ícone oficial do executável Windows
-├── app.js                          # Domínio, Auto-Categorização v2, Gist Sync, Open Finance, OFX e UI
-├── index.html                      # Estrutura HTML, modais (Revisão, Triagem, Regras, Gist) e Patch Notes
-├── style.css                       # Design System Flat Dark Precision + Light Mode
+├── Squirrel.svg                    # Logotipo oficial do esquilo com noz reativa ao tema
+├── app.js                          # Domínio, Dashboard 12 colunas, 9 Temas, Auto-Categorização v2, Gist Sync e UI
+├── index.html                      # Estrutura HTML, modais (Temas 3x3, Revisão, Triagem, Regras E/OU, Gist) e Patch Notes
+├── style.css                       # Design System com 9 Temas (Claro/Escuro/Sistema), Contraste WCAG e Grid 12 colunas
 ├── main.js                         # Main Process Electron (Pluggy v2 IPC, GitHub Gist IPC, P2P :45000, OTA)
 ├── preload.js                      # contextBridge seguro com allowlist de canais IPC
 ├── Cenario_COFIN_Make.json         # Blueprint pronto para importação no Make.com
@@ -311,5 +323,5 @@ COFIN/
 ---
 
 <p align="center">
-  <strong>COFIN v1.7.0</strong> · Offline-First, Privacidade Local e Produtividade Financeira · Licença <strong>ISC</strong>
+  <strong>COFIN v1.7.5</strong> · Offline-First, Privacidade Local e Produtividade Financeira · Licença <strong>ISC</strong>
 </p>
