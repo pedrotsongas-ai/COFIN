@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="cofin-icon.svg" alt="COFIN Logo" width="84" height="84" />
+  <img src="assets/icon-squircle.svg" alt="COFIN Logo" width="88" height="88" />
   <h1>COFIN — Controle Financeiro Pessoal & Familiar</h1>
   <p>
     <strong>Aplicativo Desktop Offline-First em Electron</strong> com Dashboard Modular em 12 Colunas Redimensionável,
@@ -39,7 +39,7 @@
 ## 1. Novidades da v1.7.5
 
 * **Biblioteca de 9 Temas (Padrão Securo) & Contraste WCAG (`--accent-fg`):** Novo modal flutuante de temas em grade 3×3 acessado em **Configurações → Aparência**, oferecendo 9 paletas (**COFIN**, **Oceano**, **Floresta**, **Pôr do sol**, **Grafite**, **Meia-noite**, **Terminal**, **Nebulosa** e **Alto contraste**) com suporte completo aos modos **Claro**, **Escuro** e **Sistema** (`matchMedia` em tempo real). A variável dedicada `--accent-fg` (com fallback por luminância sRGB) garante legibilidade WCAG em 100% dos botões primários, pílulas/filtros segmentados ativos e badges — incluindo acentos claros como **Grafite** no modo escuro.
-* **Identidade Visual com Esquilo SVG (`Squirrel.svg`) & Sidebar Retrátil Alinhada:** Logotipo do esquilo integrado inline com a noz adaptando-se automaticamente à cor de acento de cada tema (`--squirrel-acorn-color`), mantendo o mesmo eixo de alinhamento tanto com a sidebar aberta quanto recolhida, clique na logo retornando ao Dashboard, cabeçalho alinhado na mesma altura da barra superior (`--header-h: 60px`) e botão `<` / `>` centralizado na borda direita visível no hover.
+* **Identidade Visual com Esquilo SVG (`Squirrel.svg`), Ícone Oficial Squircle Escuro & Sidebar Retrátil Alinhada:** Novo ícone oficial da aplicação em formato **Squircle Escuro** (`assets/icon-squircle.svg`, `assets/icon.png` 512×512 e `assets/icon.ico` multi-resolução `16–256px` com `AppUserModelId` no Windows para barra de tarefas, janela, `Alt+Tab` e favicon). Na interface, o logotipo inline do esquilo adapta automaticamente a cor da noz ao tema (`--squirrel-acorn-color`), mantém o mesmo eixo entre sidebar aberta e recolhida, retorna ao Dashboard ao clicar, alinha o cabeçalho na mesma altura da barra superior (`--header-h: 60px`) e exibe o botão `<` / `>` centralizado na borda direita no hover.
 * **Dashboard Modular em 12 Colunas, Redimensionamento por Arraste & Seletor Rápido de Período:**
   * Seletor compacto de mês/ano abreviado (ex.: `Dez 2026`, `Jan 2026`) com setas `<` / `>`, atalho `Hoje` e popover de grade mensal/anual.
   * Modo **Personalizar Dashboard** sobre grade fluida de 12 colunas: arraste a alça vertical na borda direita para ajustar largura em colunas (`ew-resize` + badge `6/12`), use o botão rápido `↔` (`6/12` ↔ `12/12`), redimensione a altura na borda inferior (`ns-resize`, duplo clique para `auto`), escolha o tamanho dos KPIs (`Compacto`, `Normal`, `Ampliado`), reordene/oculte widgets e restaure o padrão em 1 clique — com movimentação travada fora do modo de edição, redesenho automático dos gráficos (`ResizeObserver`) e persistência em `STATE.layoutDashboard`.
@@ -293,6 +293,7 @@ O COFIN possui uma camada global inteligente de **Drag & Drop** ativa em qualque
 ### Scripts disponíveis
 ```bash
 npm start     # Inicia o COFIN em modo de desenvolvimento (Electron)
+npm run icons # Regenera assets/icon.png (512x512) e assets/icon.ico (16–256px) a partir do SVG mestre
 npm run dist  # Gera o instalador Windows NSIS em dist/COFIN-Setup-1.7.5.exe
 ```
 
@@ -306,7 +307,11 @@ Todo push de tag semântica `v*` (ex.: `v1.7.5`) dispara o GitHub Actions em `wi
 ```text
 COFIN/
 ├── .github/workflows/release.yml   # CI/CD Windows NSIS + publicação OTA
-├── build/icon.ico                  # Ícone oficial do executável Windows
+├── assets/
+│   ├── icon-squircle.svg           # Ícone mestre Squircle Escuro (512×512)
+│   ├── icon.png                    # Ícone rasterizado 512×512 (favicon / geral)
+│   └── icon.ico                    # Ícone Windows multi-resolução (16–256px)
+├── scripts/generate-icons.js       # Gerador automático de icon.png e icon.ico via Electron
 ├── Squirrel.svg                    # Logotipo oficial do esquilo com noz reativa ao tema
 ├── app.js                          # Domínio, Dashboard 12 colunas, 9 Temas, Auto-Categorização v2, Gist Sync e UI
 ├── index.html                      # Estrutura HTML, modais (Temas 3x3, Revisão, Triagem, Regras E/OU, Gist) e Patch Notes

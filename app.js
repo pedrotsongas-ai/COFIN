@@ -3240,41 +3240,12 @@ function atualizarIconesTema(corHex, bodyColorOpt) {
   const bodyColor = bodyColorOpt || (isDark ? '#E7EBF3' : '#0e1d32');
   const src = construirSquirrelSvgDataUri(bodyColor, acornColor);
 
-  const fav = document.getElementById('app-favicon') || document.querySelector('link[rel="icon"]');
-  if (fav) fav.href = src;
+  // Mantém o ícone oficial Squircle Escuro (assets/icon.ico / assets/icon.png) na janela,
+  // barra de tarefas, Alt+Tab e favicon; apenas atualiza eventuais <img> legados da logo interna.
   const brandImg = document.getElementById('brand-logo-img') || document.querySelector('.brand-icon img');
   if (brandImg && String(brandImg.tagName || '').toUpperCase() === 'IMG') brandImg.src = src;
   const bloqImg = document.getElementById('bloqueio-logo');
   if (bloqImg && String(bloqImg.tagName || '').toUpperCase() === 'IMG') bloqImg.src = src;
-  try {
-    if (ehElectron()) {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = 128;
-          canvas.height = 128;
-          const ctx = canvas.getContext('2d');
-          const ratio = 1635 / 2691;
-          const drawH = 120;
-          const drawW = Math.round(drawH * ratio);
-          const dx = Math.round((128 - drawW) / 2);
-          const dy = Math.round((128 - drawH) / 2);
-          ctx.drawImage(img, dx, dy, drawW, drawH);
-          const pngUrl = canvas.toDataURL('image/png');
-          if (window.electronAPI && typeof window.electronAPI.setWindowIcon === 'function') {
-            window.electronAPI.setWindowIcon(pngUrl);
-          }
-        } catch (e) {
-          enviarIcone(src);
-        }
-      };
-      img.onerror = () => {
-        enviarIcone(src);
-      };
-      img.src = src;
-    }
-  } catch (e) {}
 }
 const PALETA_ACCENT = {
   '#1A6FE0': { light: { accent: '#1A6FE0', dark: '#0B3D91', bg: '#EFF6FF', glow: 'rgba(26,111,224,.12)', text: '#0B3D91' }, dark: { accent: '#3B82F6', dark: '#1D4ED8', bg: 'rgba(59,130,246,.14)', glow: 'rgba(59,130,246,.22)', text: '#8FBBFA' } },

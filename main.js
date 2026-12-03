@@ -56,9 +56,14 @@ try {
 }
 
 const PORTA_P2P = 45000;
+const APP_ICON_PATH = path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 let mainWindow = null;
 let servidorP2P = null;
 let cacheStateLocalP2P = null;
+
+if (typeof app.setAppUserModelId === 'function') {
+  app.setAppUserModelId('com.cofin.app');
+}
 
 function obterJanelaAtiva() {
   if (mainWindow && !mainWindow.isDestroyed()) return mainWindow;
@@ -85,7 +90,7 @@ function createWindow () {
     frame: false, // Janela frameless com barra integrada
     autoHideMenuBar: true,
     title: "COFIN",
-    icon: path.join(__dirname, 'build', 'icon.ico'),
+    icon: APP_ICON_PATH,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
@@ -250,6 +255,7 @@ ipcMain.handle('cofin:ms-auth', (evento, urlLogin) => new Promise((resolve, reje
     modal: !!dono,
     autoHideMenuBar: true,
     title: 'Entrar na Microsoft',
+    icon: APP_ICON_PATH,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -2437,6 +2443,7 @@ app.on('web-contents-created', (event, contents) => {
             width: 520,
             height: 720,
             autoHideMenuBar: true,
+            icon: APP_ICON_PATH,
             webPreferences: {
               nodeIntegration: false,
               contextIsolation: true
