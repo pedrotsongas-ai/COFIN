@@ -30,9 +30,7 @@ const ALLOWED_SEND_CHANNELS = new Set([
   'win:minimize',
   'win:maximize',
   'win:close',
-  'cofin:set-window-icon',
-  'atualizar-cache-p2p',
-  'aplicar-atualizacao'
+  'atualizar-cache-p2p'
 ]);
 
 const ALLOWED_WINDOW_ACTIONS = new Set(['minimize', 'maximize', 'close']);
@@ -73,7 +71,6 @@ const electronAPI = Object.freeze({
   },
   isMaximized: () => invokeAllowlisted('win:is-maximized'),
   onMaximizedStatus: createListener('win:maximized-status'),
-  setWindowIcon: (dataUrl) => sendAllowlisted('cofin:set-window-icon', dataUrl),
   fetchOneDrive: (url) => invokeAllowlisted('cofin:fetch-onedrive', url),
 
   // Sincronização Familiar P2P (Rede Local :45000)
@@ -97,14 +94,10 @@ const electronAPI = Object.freeze({
   verificarCredenciaisPluggy: () => invokeAllowlisted('pluggy:checkCredentials'),
   criarPluggyConnectToken: (opcoes) => invokeAllowlisted('pluggy:createConnectToken', opcoes),
   abrirPluggyNoNavegador: (connectToken) => invokeAllowlisted('pluggy:openConnectInBrowser', connectToken),
-  openPluggyConnectInBrowser: (connectToken) => invokeAllowlisted('pluggy:openConnectInBrowser', connectToken),
   onPluggyItemConnected: createListener('pluggy:itemConnected'),
   buscarContasPluggy: (params) => invokeAllowlisted('pluggy:fetchAccounts', params),
   buscarTransacoesPluggy: (params) => invokeAllowlisted('pluggy:fetchTransactions', params),
   sincronizarItemPluggy: (params) => invokeAllowlisted('pluggy:syncItem', params),
-  pluggyFetchAccounts: (params) => invokeAllowlisted('pluggy:fetchAccounts', params),
-  pluggyFetchTransactions: (params) => invokeAllowlisted('pluggy:fetchTransactions', params),
-  pluggySyncItem: (params) => invokeAllowlisted('pluggy:syncItem', params),
 
   // Sincronização do Cérebro de Categorias (GitHub Gist Privado via .env)
   gistStatus: () => invokeAllowlisted('gist:status'),

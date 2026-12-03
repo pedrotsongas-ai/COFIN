@@ -9,7 +9,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/vers%C3%A3o-1.7.5-1A6FE0?style=for-the-badge" alt="Versão 1.7.5" />
+    <img src="https://img.shields.io/badge/vers%C3%A3o-0.8.0-1A6FE0?style=for-the-badge" alt="Versão 0.8.0" />
     <img src="https://img.shields.io/badge/Electron-32.0-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 32" />
     <img src="https://img.shields.io/badge/Windows-NSIS%20Installer-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows NSIS" />
     <img src="https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?style=for-the-badge&logo=github-actions&logoColor=white" alt="GitHub Actions" />
@@ -21,7 +21,7 @@
 
 ## Sumário
 
-1. [Novidades da v1.7.5](#1-novidades-da-v175)
+1. [Novidades da v0.8.0](#1-novidades-da-v080)
 2. [Instalação e Primeiros Passos](#2-instalação-e-primeiros-passos)
 3. [Guia Passo a Passo de Uso do Painel](#3-guia-passo-a-passo-de-uso-do-painel)
 4. [Motor de Auto-Categorização v2 com Aprendizado](#4-motor-de-auto-categorização-v2-com-aprendizado)
@@ -36,9 +36,19 @@
 
 ---
 
-## 1. Novidades da v1.7.5
+## 1. Novidades da v0.8.0
 
-* **Biblioteca de 9 Temas (Padrão Securo) & Contraste WCAG (`--accent-fg`):** Novo modal flutuante de temas em grade 3×3 acessado em **Configurações → Aparência**, oferecendo 9 paletas (**COFIN**, **Oceano**, **Floresta**, **Pôr do sol**, **Grafite**, **Meia-noite**, **Terminal**, **Nebulosa** e **Alto contraste**) com suporte completo aos modos **Claro**, **Escuro** e **Sistema** (`matchMedia` em tempo real). A variável dedicada `--accent-fg` (com fallback por luminância sRGB) garante legibilidade WCAG em 100% dos botões primários, pílulas/filtros segmentados ativos e badges — incluindo acentos claros como **Grafite** no modo escuro.
+* **Menu Flutuante de Preferências no Rodapé da Sidebar & Versão Clicável:** Novo gatilho compacto no rodapé da barra lateral (estilo Securo, com bolinha discreta de status do sync + tooltip e versão simplificada `Versão v0.8.0` / `v0.8.0` clicável para abrir o Changelog) reunindo exatamente 5 ações: **Alterar senha** *(gancho planejado para futura integração PostgreSQL)*, **Baixar backup**, **Verificar atualizações**, **Aparência** (acesso centralizado ao modal 3×3 de Temas) e **Idioma**.
+* **Internacionalização Completa em 4 Idiomas (`i18n.js`):** Suporte nativo para **Português (BR)**, **English**, **Español** e **Français** com troca instantânea sem recarregar a janela, traduzindo sidebar, barra superior, seletor de mês/ano, KPIs, widgets e chips ocultos do Dashboard, filtros comuns e modais (persistido em `STATE.config.idioma`).
+* **Modal "Baixar backup" com Criptografia Local (PBKDF2 + AES-GCM):** Gere um backup JSON completo (`cofin-backup-YYYY-MM-DD.json`) ou proteja com senha opcional criptografada localmente via Web Crypto (`cofin-backup-YYYY-MM-DD.cofin.enc.json` em AES-GCM 256 bits).
+* **Modal "Verificar atualizações" (Padrão Securo):** Pílula de status da versão em execução (`v0.8.0 • em execução`), card de verificação integrado ao Auto-Updater OTA e preferência persistida **"Verificar novas atualizações automaticamente"** (`STATE.config.autoCheckUpdates`).
+* **Auditoria & Limpeza Completa de Código, CSS e Assets:** Remoção de código morto (~45 KB de SVGs base64 legados, funções e canais IPC obsoletos, dependência `electron-reloader` e ícones antigos), consolidação de seletores CSS duplicados e atualização do `manifest.json` para `assets/icon.png`.
+
+<details>
+<summary><strong>Ver novidades anteriores (v0.7.5, v0.7.0, v0.6.0 e v0.5.0)</strong></summary>
+
+### v0.7.5
+* **Biblioteca de 9 Temas (Padrão Securo) & Contraste WCAG (`--accent-fg`):** Novo modal flutuante de temas em grade 3×3, oferecendo 9 paletas (**COFIN**, **Oceano**, **Floresta**, **Pôr do sol**, **Grafite**, **Meia-noite**, **Terminal**, **Nebulosa** e **Alto contraste**) com suporte completo aos modos **Claro**, **Escuro** e **Sistema** (`matchMedia` em tempo real). A variável dedicada `--accent-fg` (com fallback por luminância sRGB) garante legibilidade WCAG em 100% dos botões primários, pílulas/filtros segmentados ativos e badges — incluindo acentos claros como **Grafite** no modo escuro.
 * **Identidade Visual com Esquilo SVG (`Squirrel.svg`), Ícone Oficial Squircle Escuro & Sidebar Retrátil Alinhada:** Novo ícone oficial da aplicação em formato **Squircle Escuro** (`assets/icon-squircle.svg`, `assets/icon.png` 512×512 e `assets/icon.ico` multi-resolução `16–256px` com `AppUserModelId` no Windows para barra de tarefas, janela, `Alt+Tab` e favicon). Na interface, o logotipo inline do esquilo adapta automaticamente a cor da noz ao tema (`--squirrel-acorn-color`), mantém o mesmo eixo entre sidebar aberta e recolhida, retorna ao Dashboard ao clicar, alinha o cabeçalho na mesma altura da barra superior (`--header-h: 60px`) e exibe o botão `<` / `>` centralizado na borda direita no hover.
 * **Dashboard Modular em 12 Colunas, Redimensionamento por Arraste & Seletor Rápido de Período:**
   * Seletor compacto de mês/ano abreviado (ex.: `Dez 2026`, `Jan 2026`) com setas `<` / `>`, atalho `Hoje` e popover de grade mensal/anual.
@@ -47,23 +57,20 @@
 * **Refinamentos de Triagem, Titulares, `Tarifas e Juros` & Devoluções:** Reconhecimento automático de transferências internas entre titulares (`STATE.titularesContas`, sincronizado no Gist), nova categoria dedicada **`Tarifas e Juros`**, abatimento correto de devoluções de Pix e estornos bancários (sem inflar receitas), neutralização de liquidações técnicas e Dicionário BR ampliado (`Jaé / CBD Bilhete Digital`, `Lalamove`, `Kalunga`, `Copiadora`, `Cardif Seguros`).
 * **Modal de Revisão de Importação (Pluggy/OFX) Reformulado:** Layout amplo em 2 andares com cabeçalho e rodapé fixos, inferência automática da conta contraparte e salvamento seguro de transferências internas unilaterais sem bloqueio nem duplicação artificial de saldo.
 
-<details>
-<summary><strong>Ver novidades anteriores (v1.7.0, v1.6.0 e v1.5.0)</strong></summary>
-
-### v1.7.0
+### v0.7.0
 * **Cérebro de Categorias na Nuvem (GitHub Gist Privado):** Sincronização bidirecional automática de **Categorias/Subcategorias**, **Regras (`STATE.regrasCategoria`)** e **Memória Silenciosa (`STATE.memoriaCategorias`)** entre múltiplos computadores usando um Gist estritamente privado (`cofin-cerebro.json`). O Personal Access Token (`GITHUB_GIST_TOKEN`) e o `GITHUB_GIST_ID` ficam isolados no `.env` via IPC, com autodescoberta no 2º computador, tombstones para impedir ressurreição de itens excluídos, portabilidade automática de `contaId` por `contaNome`, debounce de 5 segundos e toast de reprocessamento em 1 clique.
 * **Hidratação Automática do Histórico (`hidratarMemoriaDoHistorico`):** Antes do merge/push com o GitHub Gist, o COFIN extrai de forma leve e idempotente os padrões já classificados em `STATE.lancamentos` para `STATE.memoriaCategorias` (com `origem: 'historico'`), preservando escolhas manuais explícitas e tombstones.
 * **Motor de Auto-Categorização v2 (Pluggy CNAE, CPF/CNPJ & Memória Silenciosa):** Aproveitamento dos metadados da API v2 da Pluggy (`cnae`, `merchantName`, `merchantCnpj`, `contraparteTipo`), **Trava Estrita de Tipo** (Receita vs. Despesa), **Memória Histórica por Tokens/Jaccard**, **Aprendizado Silencioso Automático**, **Dicionário Brasileiro ampliado** com fronteira de palavra (`\b`), neutralização prévia de repasses técnicos de **PIX no Crédito** e botão **Auto-Classificar Pendentes** na Triagem.
 * **Tratamento Correto de Estornos em Cartão de Crédito:** Créditos/estornos no cartão (`CREDIT` + `receita`) agora respeitam o dia de fechamento da fatura, abatem corretamente despesas, fatura e limite disponível (sem inflar receitas no mês), são auto-categorizados como despesa efetiva e recebem selo discreto `Estorno` + valor `+ R$` em verde.
 
-### v1.6.0
+### v0.6.0
 * **Drill-Down Interativo no Dashboard e Relatórios:** Clique em KPIs, Contas Bancárias, Cartões de Crédito, barras do gráfico de 6 meses, Top 3 Gastos, Anti-Metas, Pendentes e gráficos de Relatórios para ir direto à aba **Lançamentos** com os filtros já aplicados e banner de limpeza em 1 clique.
 * **Alternador "Por Data | Por Fatura" & Tag Discreta de Fatura:** A aba **Lançamentos** filtra pela data real (`l.data`) por padrão (em Tabela, Cards e Calendário), com opção rápida para auditar **Por Fatura** e selo discreto (ex.: `Fat. Dez/26`) em compras cobradas no mês seguinte.
 * **Precisão Total de Datas e Fuso Horário (Pluggy, OFX & Planilha):** Função única `extrairDataLocalISO` no backend (`main.js`) e frontend (`app.js`) tratando `DD/MM/YYYY`, formato OFX, ISO meia-noite UTC sem recuar o dia, compras noturnas em UTC-3 e datas seriais do Excel, além de data editável no Modal de Revisão sincronizando `dataCompra` nos cartões.
 * **Layout Responsivo & Interface Flat Dark Precision:** Sidebar compactável em janelas estreitas (`<= 1024px`), cabeçalhos fluidos, tabelas responsivas, modais adaptáveis (`min(95vw, ...)`) e dark mode sóbrio sem flares radiais nem spotlight `mousemove`.
 * **Modo Seleção em Lote & Barra Fixa no Viewport:** Checkboxes de alto contraste (`#10b981`), destaque claro nas linhas/cards selecionados em `#lanc-tbody`, estado `indeterminate` em "Selecionar todos" e barra flutuante de ações em lote fixa na base da janela.
 
-### v1.5.0
+### v0.5.0
 * **Motor de Auto-Categorização em 4 Camadas:** Normalizador de descrições bancárias brasileiras + classificação em cascata (**Regras do Usuário → Memória Histórica → Pluggy / Dicionário BR → Fila "A Classificar"**), preservando sempre `descricaoOriginal`.
 * **Aprendizado em 1 Clique:** Toast inteligente após edição manual para criar regra automática e aplicá-la nos lançamentos antigos similares.
 * **Triagem Agrupada ("Caixa de Entrada"):** Botão **Triagem (N)** na aba **Lançamentos** agrupando pendências em *"A Classificar"* e *"Outros"* por estabelecimento + tipo para classificar em lote.
@@ -78,7 +85,7 @@
 
 ### Opção A — Instalador Windows (Recomendado)
 1. Acesse a aba **[Releases](https://github.com/pedrotsongas-ai/COFIN/releases)** do repositório.
-2. Baixe o instalador mais recente: **`COFIN-Setup-1.7.5.exe`**.
+2. Baixe o instalador mais recente: **`COFIN-Setup-0.8.0.exe`**.
 3. Execute o instalador e conclua o assistente. A partir daí, futuras atualizações chegam automaticamente via **Auto-Update OTA**.
 
 ### Opção B — Executar a partir do Código-Fonte
@@ -294,14 +301,14 @@ O COFIN possui uma camada global inteligente de **Drag & Drop** ativa em qualque
 ```bash
 npm start     # Inicia o COFIN em modo de desenvolvimento (Electron)
 npm run icons # Regenera assets/icon.png (512x512) e assets/icon.ico (16–256px) a partir do SVG mestre
-npm run dist  # Gera o instalador Windows NSIS em dist/COFIN-Setup-1.7.5.exe
+npm run dist  # Gera o instalador Windows NSIS em dist/COFIN-Setup-0.8.0.exe
 ```
 
 ### Pipeline Automatizado CI/CD ([`.github/workflows/release.yml`](.github/workflows/release.yml))
-Todo push de tag semântica `v*` (ex.: `v1.7.5`) dispara o GitHub Actions em `windows-latest`:
+Todo push de tag semântica `v*` (ex.: `v0.8.0`) dispara o GitHub Actions em `windows-latest`:
 1. `npm ci` usando o `package-lock.json` versionado;
 2. Validação de sintaxe em `main.js`, `preload.js` e `app.js` via `node --check`;
-3. Empacotamento NSIS e publicação automática no **GitHub Releases** (`COFIN-Setup-1.7.5.exe`, `.blockmap` e `latest.yml`) para entrega **Auto-Update OTA**.
+3. Empacotamento NSIS e publicação automática no **GitHub Releases** (`COFIN-Setup-0.8.0.exe`, `.blockmap` e `latest.yml`) para entrega **Auto-Update OTA**.
 
 ### Estrutura do Repositório
 ```text
@@ -313,8 +320,9 @@ COFIN/
 │   └── icon.ico                    # Ícone Windows multi-resolução (16–256px)
 ├── scripts/generate-icons.js       # Gerador automático de icon.png e icon.ico via Electron
 ├── Squirrel.svg                    # Logotipo oficial do esquilo com noz reativa ao tema
+├── i18n.js                         # Internacionalização completa (PT-BR, EN, ES, FR)
 ├── app.js                          # Domínio, Dashboard 12 colunas, 9 Temas, Auto-Categorização v2, Gist Sync e UI
-├── index.html                      # Estrutura HTML, modais (Temas 3x3, Revisão, Triagem, Regras E/OU, Gist) e Patch Notes
+├── index.html                      # Estrutura HTML, menu de preferências, modais (Temas, Backup, Updates, Revisão, Triagem, Regras E/OU) e Patch Notes
 ├── style.css                       # Design System com 9 Temas (Claro/Escuro/Sistema), Contraste WCAG e Grid 12 colunas
 ├── main.js                         # Main Process Electron (Pluggy v2 IPC, GitHub Gist IPC, P2P :45000, OTA)
 ├── preload.js                      # contextBridge seguro com allowlist de canais IPC
@@ -328,5 +336,5 @@ COFIN/
 ---
 
 <p align="center">
-  <strong>COFIN v1.7.5</strong> · Offline-First, Privacidade Local e Produtividade Financeira · Licença <strong>ISC</strong>
+  <strong>COFIN v0.8.0</strong> · Offline-First, Privacidade Local e Produtividade Financeira · Licença <strong>ISC</strong>
 </p>

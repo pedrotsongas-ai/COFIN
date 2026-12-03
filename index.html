@@ -62,55 +62,136 @@
       </div>
     </div>
   </div>
-  <button type="button" class="sidebar-collapse-btn" id="btn-sidebar-collapse" onclick="toggleSidebarCollapse()" title="Recolher menu" aria-label="Recolher menu" aria-expanded="true"><i class="ti ti-chevron-left" id="icone-sidebar-collapse"></i></button>
+  <button type="button" class="sidebar-collapse-btn" id="btn-sidebar-collapse" onclick="toggleSidebarCollapse()" data-i18n-title="nav.collapseMenu" title="Recolher menu" aria-label="Recolher menu" aria-expanded="true"><i class="ti ti-chevron-left" id="icone-sidebar-collapse"></i></button>
   <div class="sidebar-cta">
-    <button class="btn-sidebar-fab" onclick="abrirModalLancamento()" title="Novo Lançamento">
+    <button class="btn-sidebar-fab" onclick="abrirModalLancamento()" data-i18n-title="nav.newTransaction" title="Novo Lançamento">
       <i class="ti ti-plus"></i>
-      <span>Novo Lançamento</span>
+      <span data-i18n="nav.newTransaction">Novo Lançamento</span>
     </button>
   </div>
   <div class="nav">
     <button type="button" class="nav-section" onclick="toggleNavSection('principal', this)">
-      <span>Principal</span>
+      <span data-i18n="nav.section.main">Principal</span>
       <i class="ti ti-chevron-down"></i>
     </button>
     <div class="nav-group" id="nav-group-principal">
-      <div class="nav-item active" data-page="dashboard" title="Dashboard"><i class="ti ti-layout-dashboard"></i> <span>Dashboard</span></div>
-      <div class="nav-item" data-page="lancamentos" title="Lançamentos"><i class="ti ti-list-details"></i> <span>Lançamentos</span></div>
+      <div class="nav-item active" data-page="dashboard" data-i18n-title="nav.dashboard" title="Dashboard"><i class="ti ti-layout-dashboard"></i> <span data-i18n="nav.dashboard">Dashboard</span></div>
+      <div class="nav-item" data-page="lancamentos" data-i18n-title="nav.transactions" title="Lançamentos"><i class="ti ti-list-details"></i> <span data-i18n="nav.transactions">Lançamentos</span></div>
     </div>
 
     <button type="button" class="nav-section" onclick="toggleNavSection('compromissos', this)">
-      <span>Compromissos</span>
+      <span data-i18n="nav.section.commitments">Compromissos</span>
       <i class="ti ti-chevron-down"></i>
     </button>
     <div class="nav-group" id="nav-group-compromissos">
-      <div class="nav-item" data-page="cartoes" title="Cartões &amp; Faturas"><i class="ti ti-credit-card"></i> <span>Cartões &amp; Faturas</span></div>
-      <div class="nav-item" data-page="recorrentes" title="Assinaturas &amp; Recorrentes"><i class="ti ti-repeat"></i> <span>Assinaturas &amp; Recorrentes</span></div>
+      <div class="nav-item" data-page="cartoes" data-i18n-title="nav.cards" title="Cartões &amp; Faturas"><i class="ti ti-credit-card"></i> <span data-i18n="nav.cards">Cartões &amp; Faturas</span></div>
+      <div class="nav-item" data-page="recorrentes" data-i18n-title="nav.recurring" title="Assinaturas &amp; Recorrentes"><i class="ti ti-repeat"></i> <span data-i18n="nav.recurring">Assinaturas &amp; Recorrentes</span></div>
     </div>
 
     <button type="button" class="nav-section" onclick="toggleNavSection('planejamento', this)">
-      <span>Planejamento &amp; Análise</span>
+      <span data-i18n="nav.section.planning">Planejamento &amp; Análise</span>
       <i class="ti ti-chevron-down"></i>
     </button>
     <div class="nav-group" id="nav-group-planejamento">
-      <div class="nav-item" data-page="metas" title="Metas &amp; Cofres"><i class="ti ti-pig-money"></i> <span>Metas &amp; Cofres</span></div>
-      <div class="nav-item" data-page="dividas" title="Dívidas &amp; Terceiros"><i class="ti ti-users"></i> <span>Dívidas &amp; Terceiros</span></div>
-      <div class="nav-item" data-page="relatorios" title="Relatórios"><i class="ti ti-chart-bar"></i> <span>Relatórios</span></div>
-      <div class="nav-item" onclick="abrirModalGarantias()" title="Garantias Ativas"><i class="ti ti-shield-check"></i> <span>Garantias Ativas</span></div>
+      <div class="nav-item" data-page="metas" data-i18n-title="nav.goals" title="Metas &amp; Cofres"><i class="ti ti-pig-money"></i> <span data-i18n="nav.goals">Metas &amp; Cofres</span></div>
+      <div class="nav-item" data-page="dividas" data-i18n-title="nav.debts" title="Dívidas &amp; Terceiros"><i class="ti ti-users"></i> <span data-i18n="nav.debts">Dívidas &amp; Terceiros</span></div>
+      <div class="nav-item" data-page="relatorios" data-i18n-title="nav.reports" title="Relatórios"><i class="ti ti-chart-bar"></i> <span data-i18n="nav.reports">Relatórios</span></div>
+      <div class="nav-item" onclick="abrirModalGarantias()" data-i18n-title="nav.warranties" title="Garantias Ativas"><i class="ti ti-shield-check"></i> <span data-i18n="nav.warranties">Garantias Ativas</span></div>
     </div>
 
     <button type="button" class="nav-section" onclick="toggleNavSection('configuracoes', this)">
-      <span>Configurações</span>
+      <span data-i18n="nav.section.settings">Configurações</span>
       <i class="ti ti-chevron-down"></i>
     </button>
     <div class="nav-group" id="nav-group-configuracoes">
-      <div class="nav-item" data-page="config" title="Categorias &amp; Contas"><i class="ti ti-settings"></i> <span>Categorias &amp; Contas</span></div>
-      <div class="nav-item" data-page="sync" title="Sincronizar OneDrive"><i class="ti ti-cloud-download"></i> <span>Sincronizar OneDrive</span></div>
+      <div class="nav-item" data-page="config" data-i18n-title="nav.categoriesAccounts" title="Categorias &amp; Contas"><i class="ti ti-settings"></i> <span data-i18n="nav.categoriesAccounts">Categorias &amp; Contas</span></div>
+      <div class="nav-item" data-page="sync" data-i18n-title="nav.syncOneDrive" title="Sincronizar OneDrive"><i class="ti ti-cloud-download"></i> <span data-i18n="nav.syncOneDrive">Sincronizar OneDrive</span></div>
     </div>
   </div>
-  <div class="sidebar-footer">
-    <div class="sidebar-status" id="sidebar-status" title="Status de sincronização"><i class="ti ti-loader"></i> <span>Carregando...</span></div>
-    <div class="sidebar-versao" id="app-versao" onclick="abrirModalPatchNotes()" style="cursor:pointer" title="Ver Patch Notes (Log de Atualização)"></div>
+  <div class="sidebar-footer" id="sidebar-footer">
+    <div class="sb-prefs-wrap" id="sb-prefs-wrap">
+      <button type="button" class="sb-prefs-trigger" id="sb-prefs-trigger" onclick="alternarMenuPreferenciasSidebar(event)" aria-haspopup="menu" aria-expanded="false" title="Preferências · Salvo automaticamente no PC">
+        <span class="sb-prefs-avatar" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="sb-sync-dot sync-local" id="sidebar-status" title="Salvo automaticamente no PC"></span>
+        </span>
+        <span class="sb-prefs-meta">
+          <span class="sb-prefs-title">COFIN</span>
+          <span class="sb-prefs-sub" data-i18n="menu.preferences">Preferências</span>
+        </span>
+        <span class="sb-prefs-chevrons" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+        </span>
+      </button>
+
+      <div class="sb-prefs-popover" id="sb-prefs-popover" role="menu" aria-hidden="true">
+        <button type="button" class="sb-prefs-item is-disabled" role="menuitem" data-disabled="true" aria-disabled="true" data-i18n-title="menu.changePasswordSoon" title="Disponível em breve com a integração PostgreSQL" onclick="event.stopPropagation()">
+          <span class="sb-prefs-item-left">
+            <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
+            <span data-i18n="menu.changePassword">Alterar senha</span>
+          </span>
+          <span class="sb-prefs-badge-soon" data-i18n="menu.soon">Em breve</span>
+        </button>
+
+        <button type="button" class="sb-prefs-item" role="menuitem" onclick="abrirModalBaixarBackup()">
+          <span class="sb-prefs-item-left">
+            <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+            <span data-i18n="menu.downloadBackup">Baixar backup</span>
+          </span>
+        </button>
+
+        <button type="button" class="sb-prefs-item" role="menuitem" onclick="abrirModalVerificarAtualizacoes()">
+          <span class="sb-prefs-item-left">
+            <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            <span data-i18n="menu.checkUpdates">Verificar atualizações</span>
+          </span>
+        </button>
+
+        <button type="button" class="sb-prefs-item" role="menuitem" onclick="abrirTemasPeloMenuPreferencias()">
+          <span class="sb-prefs-item-left">
+            <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+            <span data-i18n="menu.appearance">Aparência</span>
+          </span>
+        </button>
+
+        <div class="sb-prefs-lang-wrap" id="sb-prefs-lang-wrap">
+          <button type="button" class="sb-prefs-item" id="sb-prefs-lang-trigger" role="menuitem" aria-haspopup="menu" aria-expanded="false" onclick="alternarSubmenuIdioma(event)">
+            <span class="sb-prefs-item-left">
+              <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+              <span data-i18n="menu.language">Idioma</span>
+            </span>
+            <span class="sb-prefs-lang-current">
+              <span id="sb-prefs-lang-code">PT</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
+          <div class="sb-prefs-submenu" id="sb-prefs-lang-submenu" role="menu" aria-hidden="true">
+            <button type="button" class="sb-prefs-lang-opt active" data-lang="pt-BR" onclick="selecionarIdioma('pt-BR')">
+              <span>Português (BR)</span>
+              <span class="sb-lang-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="sb-prefs-lang-opt" data-lang="en" onclick="selecionarIdioma('en')">
+              <span>English</span>
+              <span class="sb-lang-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="sb-prefs-lang-opt" data-lang="es" onclick="selecionarIdioma('es')">
+              <span>Español</span>
+              <span class="sb-lang-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="sb-prefs-lang-opt" data-lang="fr" onclick="selecionarIdioma('fr')">
+              <span>Français</span>
+              <span class="sb-lang-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="sidebar-versao" id="app-versao" onclick="abrirModalPatchNotes()" data-i18n-title="menu.versionTooltip" title="Ver novidades da atualização (Changelog)">
+      <span class="versao-full" id="app-versao-full">Versão v0.8.0</span>
+      <span class="versao-compact" id="app-versao-compact">v0.8.0</span>
+    </button>
   </div>
 </div>
 
@@ -118,36 +199,36 @@
 <nav class="bottom-nav" id="bottom-nav">
   <button type="button" class="bottom-nav-item active" data-page="dashboard">
     <i class="ti ti-layout-dashboard"></i>
-    <span>Dashboard</span>
+    <span data-i18n="nav.dashboard">Dashboard</span>
   </button>
   <button type="button" class="bottom-nav-item" data-page="lancamentos">
     <i class="ti ti-list-details"></i>
-    <span>Lançamentos</span>
+    <span data-i18n="nav.transactions">Lançamentos</span>
   </button>
   <button type="button" class="bottom-nav-item" data-page="cartoes">
     <i class="ti ti-credit-card"></i>
-    <span>Cartões</span>
+    <span data-i18n="nav.cardsShort">Cartões</span>
   </button>
   <button type="button" class="bottom-nav-item" id="btn-bottom-mais" onclick="toggleSidebar()">
     <i class="ti ti-dots-circle-horizontal"></i>
-    <span>Mais</span>
+    <span data-i18n="nav.more">Mais</span>
   </button>
 </nav>
 
 <!-- PAINEL DESLIZANTE "MAIS" (MOBILE) -->
 <div class="mobile-more-sheet" id="mobile-more-sheet">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.35rem">
-    <div style="font-size:12px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em">Mais opções</div>
+    <div style="font-size:12px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em" data-i18n="nav.moreOptions">Mais opções</div>
     <button class="icon-btn" onclick="fecharSidebarMobile()"><i class="ti ti-x"></i></button>
   </div>
   <div class="mobile-more-grid">
-    <button type="button" class="mobile-more-item" data-page="metas"><i class="ti ti-pig-money"></i> <span>Metas &amp; Cofres</span></button>
-    <button type="button" class="mobile-more-item" onclick="fecharSidebarMobile(); abrirModalGarantias()"><i class="ti ti-shield-check"></i> <span>Garantias Ativas</span></button>
-    <button type="button" class="mobile-more-item" data-page="recorrentes"><i class="ti ti-repeat"></i> <span>Recorrentes</span></button>
-    <button type="button" class="mobile-more-item" data-page="dividas"><i class="ti ti-users"></i> <span>Dívidas</span></button>
-    <button type="button" class="mobile-more-item" data-page="relatorios"><i class="ti ti-chart-bar"></i> <span>Relatórios</span></button>
+    <button type="button" class="mobile-more-item" data-page="metas"><i class="ti ti-pig-money"></i> <span data-i18n="nav.goals">Metas &amp; Cofres</span></button>
+    <button type="button" class="mobile-more-item" onclick="fecharSidebarMobile(); abrirModalGarantias()"><i class="ti ti-shield-check"></i> <span data-i18n="nav.warranties">Garantias Ativas</span></button>
+    <button type="button" class="mobile-more-item" data-page="recorrentes"><i class="ti ti-repeat"></i> <span data-i18n="nav.recurringShort">Recorrentes</span></button>
+    <button type="button" class="mobile-more-item" data-page="dividas"><i class="ti ti-users"></i> <span data-i18n="nav.debtsShort">Dívidas</span></button>
+    <button type="button" class="mobile-more-item" data-page="relatorios"><i class="ti ti-chart-bar"></i> <span data-i18n="nav.reports">Relatórios</span></button>
     <button type="button" class="mobile-more-item" data-page="sync"><i class="ti ti-cloud-download"></i> <span>OneDrive</span></button>
-    <button type="button" class="mobile-more-item" data-page="config"><i class="ti ti-settings"></i> <span>Categorias &amp; Contas</span></button>
+    <button type="button" class="mobile-more-item" data-page="config"><i class="ti ti-settings"></i> <span data-i18n="nav.categoriesAccounts">Categorias &amp; Contas</span></button>
   </div>
 </div>
 
@@ -166,20 +247,20 @@
       <div class="topbar-title" id="topbar-title">Dashboard</div>
     </div>
     <div class="topbar-actions">
-      <button class="btn btn-sm" id="btn-busca" onclick="abrirBusca()" title="Buscar (Ctrl+K)"><i class="ti ti-search"></i></button>
-      <button class="btn btn-sm hide-mobile-label" id="btn-privacidade" onclick="alternarModoStealth()" title="Modo Stealth / Ocultar Valores (Alt+P)"><i class="ti ti-eye" id="icone-privacidade"></i><span class="btn-label" id="label-privacidade"> Stealth Mode</span></button>
-      <button class="btn btn-sm" id="btn-bloquear" onclick="bloquearApp()" title="Bloquear agora" style="display:none"><i class="ti ti-lock"></i></button>
-      <button class="btn btn-sm hide-mobile-label" onclick="abrirModalTransferencia()" title="Nova transferência"><i class="ti ti-transfer"></i><span class="btn-label"> Transferir</span></button>
-      <button class="btn btn-primary btn-sm" onclick="abrirModalLancamento()"><i class="ti ti-plus"></i><span class="btn-label"> Novo lançamento</span></button>
+      <button class="btn btn-sm" id="btn-busca" onclick="abrirBusca()" data-i18n-title="topbar.searchTitle" title="Buscar (Ctrl+K)"><i class="ti ti-search"></i></button>
+      <button class="btn btn-sm hide-mobile-label" id="btn-privacidade" onclick="alternarModoStealth()" data-i18n-title="topbar.stealthTitle" title="Modo Stealth / Ocultar Valores (Alt+P)"><i class="ti ti-eye" id="icone-privacidade"></i><span class="btn-label" id="label-privacidade" data-i18n="topbar.stealthMode">Stealth Mode</span></button>
+      <button class="btn btn-sm" id="btn-bloquear" onclick="bloquearApp()" data-i18n-title="topbar.lockNow" title="Bloquear agora" style="display:none"><i class="ti ti-lock"></i></button>
+      <button class="btn btn-sm hide-mobile-label" onclick="abrirModalTransferencia()" data-i18n-title="topbar.transferTitle" title="Nova transferência"><i class="ti ti-transfer"></i><span class="btn-label" data-i18n="topbar.transfer">Transferir</span></button>
+      <button class="btn btn-primary btn-sm" onclick="abrirModalLancamento()"><i class="ti ti-plus"></i><span class="btn-label" data-i18n="topbar.newTransaction">Novo lançamento</span></button>
       <div class="topbar-window-controls" id="window-controls">
-        <button class="win-btn win-btn-minimize" onclick="windowControl('minimize')" title="Minimizar" aria-label="Minimizar">
+        <button class="win-btn win-btn-minimize" onclick="windowControl('minimize')" data-i18n-title="topbar.minimize" title="Minimizar" aria-label="Minimizar">
           <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5.5H10" stroke="currentColor" stroke-width="1.2"/></svg>
         </button>
-        <button class="win-btn win-btn-maximize" id="win-btn-max" onclick="windowControl('maximize')" title="Maximizar" aria-label="Maximizar">
+        <button class="win-btn win-btn-maximize" id="win-btn-max" onclick="windowControl('maximize')" data-i18n-title="topbar.maximize" title="Maximizar" aria-label="Maximizar">
           <svg class="icon-maximize" width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
           <svg class="icon-restore" style="display:none" width="10" height="10" viewBox="0 0 10 10"><rect x="2.5" y="0.5" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1" fill="none"/><path d="M0.5 2.5V9.5H7.5" stroke="currentColor" stroke-width="1" fill="none"/></svg>
         </button>
-        <button class="win-btn win-btn-close" onclick="windowControl('close')" title="Fechar" aria-label="Fechar">
+        <button class="win-btn win-btn-close" onclick="windowControl('close')" data-i18n-title="topbar.close" title="Fechar" aria-label="Fechar">
           <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
         </button>
       </div>
@@ -194,68 +275,68 @@
       <div class="dash-toolbar">
         <div class="dash-toolbar-left">
           <div class="dash-period-picker" id="dash-period-picker">
-            <button type="button" class="dash-period-nav" onclick="navegarMesDashboard(-1)" title="Mês anterior" aria-label="Mês anterior">
+            <button type="button" class="dash-period-nav" onclick="navegarMesDashboard(-1)" data-i18n-title="period.prevMonth" title="Mês anterior" aria-label="Mês anterior">
               <i class="ti ti-chevron-left"></i>
             </button>
-            <button type="button" class="dash-period-btn" id="dash-period-btn" onclick="alternarPopoverMesDashboard(event)" aria-haspopup="dialog" aria-expanded="false" title="Escolher mês e ano">
+            <button type="button" class="dash-period-btn" id="dash-period-btn" onclick="alternarPopoverMesDashboard(event)" aria-haspopup="dialog" aria-expanded="false" data-i18n-title="period.chooseMonthYear" title="Escolher mês e ano">
               <i class="ti ti-calendar"></i>
-              <span id="dash-period-label">Mês atual</span>
+              <span id="dash-period-label" data-i18n="period.currentMonth">Mês atual</span>
               <i class="ti ti-chevron-down dash-period-caret"></i>
             </button>
-            <button type="button" class="dash-period-nav" onclick="navegarMesDashboard(1)" title="Próximo mês" aria-label="Próximo mês">
+            <button type="button" class="dash-period-nav" onclick="navegarMesDashboard(1)" data-i18n-title="period.nextMonth" title="Próximo mês" aria-label="Próximo mês">
               <i class="ti ti-chevron-right"></i>
             </button>
             <div class="dash-period-popover" id="dash-period-popover" role="dialog" aria-label="Selecionar mês e ano">
               <div class="dash-popover-head">
-                <button type="button" class="dash-popover-year-btn" onclick="navegarAnoPopoverDashboard(-1)" title="Ano anterior" aria-label="Ano anterior">
+                <button type="button" class="dash-popover-year-btn" onclick="navegarAnoPopoverDashboard(-1)" data-i18n-title="period.prevYear" title="Ano anterior" aria-label="Ano anterior">
                   <i class="ti ti-chevron-left"></i>
                 </button>
                 <span class="dash-popover-year-label" id="dash-popover-ano">2026</span>
-                <button type="button" class="dash-popover-year-btn" onclick="navegarAnoPopoverDashboard(1)" title="Próximo ano" aria-label="Próximo ano">
+                <button type="button" class="dash-popover-year-btn" onclick="navegarAnoPopoverDashboard(1)" data-i18n-title="period.nextYear" title="Próximo ano" aria-label="Próximo ano">
                   <i class="ti ti-chevron-right"></i>
                 </button>
               </div>
               <div class="dash-popover-months" id="dash-popover-months"></div>
               <div class="dash-popover-foot">
                 <button type="button" class="btn btn-sm" onclick="irParaMesAtualDashboard()" style="width:100%;justify-content:center">
-                  <i class="ti ti-calendar-event"></i> Voltar para mês atual
+                  <i class="ti ti-calendar-event"></i> <span data-i18n="period.backToCurrent">Voltar para mês atual</span>
                 </button>
               </div>
             </div>
           </div>
-          <button type="button" class="btn btn-sm dash-period-hoje-btn" id="dash-period-hoje" onclick="irParaMesAtualDashboard()" title="Voltar para o mês atual" style="display:none">
-            <i class="ti ti-rotate-clockwise"></i> Hoje
+          <button type="button" class="btn btn-sm dash-period-hoje-btn" id="dash-period-hoje" onclick="irParaMesAtualDashboard()" data-i18n-title="period.backToCurrent" title="Voltar para o mês atual" style="display:none">
+            <i class="ti ti-rotate-clockwise"></i> <span data-i18n="period.today">Hoje</span>
           </button>
         </div>
         <div class="dash-toolbar-actions">
-          <button type="button" class="btn btn-sm" id="btn-editar-layout-dash" onclick="alternarModoEdicaoDashboard()" title="Personalizar ordem e visibilidade dos widgets do dashboard">
-            <i class="ti ti-layout-dashboard"></i> Personalizar
+          <button type="button" class="btn btn-sm" id="btn-editar-layout-dash" onclick="alternarModoEdicaoDashboard()" data-i18n-title="dash.customizeTitle" title="Personalizar ordem e visibilidade dos widgets do dashboard">
+            <i class="ti ti-layout-dashboard"></i> <span data-i18n="dash.customize">Personalizar</span>
           </button>
-          <button type="button" class="btn btn-sm btn-primary" id="btn-conectar-pluggy-dash" onclick="conectarBancoPluggy()" title="Conectar banco via Open Finance (Pluggy)"><i class="ti ti-plug-connected"></i> Conectar Banco (Pluggy)</button>
-          <button type="button" class="btn btn-sm" id="btn-importar-ofx-dash" onclick="abrirSeletorArquivoOFX()" title="Importar e conciliar extrato bancário (.OFX) localmente"><i class="ti ti-file-upload"></i> Conciliar .OFX</button>
-          <button class="btn btn-sm" onclick="abrirWizardFechamentoMensal(true)" title="Assistente de Fechamento Mensal Guiado"><i class="ti ti-calendar-check" style="color:var(--good)"></i> Fechamento do Mês</button>
-          <button class="btn btn-sm" onclick="abrirModalSimulador()" title="Simulador de Compra (Impacto no Orçamento)"><i class="ti ti-calculator" style="color:var(--accent)"></i> Simulador de Compra</button>
-          <button class="btn btn-sm" id="btn-sim-parcelado" onclick="abrirModalSimuladorParcelado()" title="Simulador: Comprar À Vista vs. Parcelado"><i class="ti ti-percentage" style="color:var(--good)"></i> À Vista vs Parcelado</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-conectar-pluggy-dash" onclick="conectarBancoPluggy()" title="Conectar banco via Open Finance (Pluggy)"><i class="ti ti-plug-connected"></i> <span data-i18n="dash.connectBank">Conectar Banco (Pluggy)</span></button>
+          <button type="button" class="btn btn-sm" id="btn-importar-ofx-dash" onclick="abrirSeletorArquivoOFX()" title="Importar e conciliar extrato bancário (.OFX) localmente"><i class="ti ti-file-upload"></i> <span data-i18n="dash.reconcileOfx">Conciliar .OFX</span></button>
+          <button class="btn btn-sm" onclick="abrirWizardFechamentoMensal(true)" title="Assistente de Fechamento Mensal Guiado"><i class="ti ti-calendar-check" style="color:var(--good)"></i> <span data-i18n="dash.monthClosing">Fechamento do Mês</span></button>
+          <button class="btn btn-sm" onclick="abrirModalSimulador()" title="Simulador de Compra (Impacto no Orçamento)"><i class="ti ti-calculator" style="color:var(--accent)"></i> <span data-i18n="dash.purchaseSim">Simulador de Compra</span></button>
+          <button class="btn btn-sm" id="btn-sim-parcelado" onclick="abrirModalSimuladorParcelado()" title="Simulador: Comprar À Vista vs. Parcelado"><i class="ti ti-percentage" style="color:var(--good)"></i> <span data-i18n="dash.cashVsInstallment">À Vista vs Parcelado</span></button>
         </div>
       </div>
       <div class="dash-edit-bar" id="dash-edit-bar" style="display:none">
         <div class="dash-edit-bar-top">
           <div class="dash-edit-bar-title">
             <i class="ti ti-layout-grid"></i>
-            <span>Modo de personalização: arraste os blocos ou suas bordas para redimensionar, use ↔ / ↑ / ↓ ou oculte widgets.</span>
+            <span data-i18n="dash.editBarHint">Modo de personalização: arraste os blocos ou suas bordas para redimensionar, use ↔ / ↑ / ↓ ou oculte widgets.</span>
           </div>
           <div class="dash-edit-bar-actions">
             <div class="dash-kpi-size-control" role="group" aria-label="Tamanho dos KPIs">
-              <span class="dash-kpi-size-label"><i class="ti ti-dimensions"></i> KPIs:</span>
-              <button type="button" class="dash-kpi-size-btn" data-kpi-size="compacto" onclick="definirTamanhoKpisDashboard('compacto')">Compacto</button>
-              <button type="button" class="dash-kpi-size-btn active" data-kpi-size="normal" onclick="definirTamanhoKpisDashboard('normal')">Normal</button>
-              <button type="button" class="dash-kpi-size-btn" data-kpi-size="ampliado" onclick="definirTamanhoKpisDashboard('ampliado')">Ampliado</button>
+              <span class="dash-kpi-size-label"><i class="ti ti-dimensions"></i> <span data-i18n="dash.kpisLabel">KPIs:</span></span>
+              <button type="button" class="dash-kpi-size-btn" data-kpi-size="compacto" onclick="definirTamanhoKpisDashboard('compacto')" data-i18n="dash.kpiCompact">Compacto</button>
+              <button type="button" class="dash-kpi-size-btn active" data-kpi-size="normal" onclick="definirTamanhoKpisDashboard('normal')" data-i18n="dash.kpiNormal">Normal</button>
+              <button type="button" class="dash-kpi-size-btn" data-kpi-size="ampliado" onclick="definirTamanhoKpisDashboard('ampliado')" data-i18n="dash.kpiLarge">Ampliado</button>
             </div>
             <button type="button" class="btn btn-sm" onclick="restaurarLayoutDashboardPadrao()" title="Restaurar ordem, dimensões e visibilidade padrão">
-              <i class="ti ti-restore"></i> Restaurar padrão
+              <i class="ti ti-restore"></i> <span data-i18n="dash.restoreDefault">Restaurar padrão</span>
             </button>
             <button type="button" class="btn btn-sm btn-primary" onclick="alternarModoEdicaoDashboard(false)">
-              <i class="ti ti-check"></i> Concluir
+              <i class="ti ti-check"></i> <span data-i18n="dash.done">Concluir</span>
             </button>
           </div>
         </div>
@@ -265,17 +346,17 @@
         <div class="grid-kpis dash-draggable bento-item" id="dash-kpis" draggable="false" data-widget-id="kpis-resumo"></div>
         <div id="dash-insights" class="insights-grid dash-draggable bento-item" draggable="false" data-widget-id="smart-insights" style="display:none"></div>
         <div class="card dash-draggable bento-item" id="dash-chart-card" draggable="false" data-widget-id="grafico-patrimonio">
-          <div class="card-header"><div class="card-title"><span id="dash-chart-title">Receitas x despesas — últimos 6 meses</span></div></div>
+          <div class="card-header"><div class="card-title"><span id="dash-chart-title" data-i18n="widget.chartTitle6m">Receitas x despesas — últimos 6 meses</span></div></div>
           <div class="dash-chart-wrap" id="dash-chart-wrap">
             <canvas id="dash-chart"></canvas>
           </div>
         </div>
         <div class="card dash-draggable bento-item" id="dash-saldo-contas-card" draggable="false" data-widget-id="cartoes-banco">
           <div class="card-header">
-            <div class="card-title">Saldo por conta &amp; Cartões</div>
+            <div class="card-title" data-i18n="widget.accountsCards">Saldo por conta &amp; Cartões</div>
             <div class="card-header-actions">
-              <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); abrirModalConciliacaoBancaria()" title="Conciliar saldo real do banco com os lançamentos do app"><i class="ti ti-scale"></i> Conciliar Saldo</button>
-              <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); abrirModalGerirCartoes()" title="Gerenciar limites e faturas dos cartões"><i class="ti ti-credit-card"></i> Cartões</button>
+              <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); abrirModalConciliacaoBancaria()" title="Conciliar saldo real do banco com os lançamentos do app"><i class="ti ti-scale"></i> <span data-i18n="widget.reconcileBalance">Conciliar Saldo</span></button>
+              <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); abrirModalGerirCartoes()" title="Gerenciar limites e faturas dos cartões"><i class="ti ti-credit-card"></i> <span data-i18n="widget.cards">Cartões</span></button>
               <div class="metric-sub" id="dash-contas-resumo-topo"></div>
             </div>
           </div>
@@ -283,38 +364,38 @@
         </div>
         <div class="card dash-draggable bento-item" id="dash-reembolsos-card" draggable="false" data-widget-id="reembolsos-pendentes">
           <div class="card-header">
-            <div class="card-title"><i class="ti ti-receipt-refund icon-amber card-title-icon"></i>A Recuperar (Dinheiro na Rua / Reembolsos)</div>
+            <div class="card-title"><i class="ti ti-receipt-refund icon-amber card-title-icon"></i><span data-i18n="widget.reimbursements">A Recuperar (Dinheiro na Rua / Reembolsos)</span></div>
             <div class="metric-sub" id="dash-reembolsos-total"></div>
           </div>
           <div id="dash-reembolsos-lista"></div>
         </div>
         <div class="card dash-draggable bento-item" id="dash-top3-categorias-card" draggable="false" data-widget-id="top-categorias">
           <div class="card-header">
-            <div class="card-title"><i class="ti ti-flame icon-bad card-title-icon"></i>Top 3 Gastos do Mês</div>
+            <div class="card-title"><i class="ti ti-flame icon-bad card-title-icon"></i><span data-i18n="widget.top3Expenses">Top 3 Gastos do Mês</span></div>
             <div class="metric-sub" id="dash-top3-total"></div>
           </div>
           <div id="dash-top3-content"></div>
         </div>
         <div class="card dash-draggable bento-item" id="dash-antimetas-card" draggable="false" data-widget-id="anti-metas">
           <div class="card-header">
-            <div class="card-title"><i class="ti ti-flame-off icon-orange card-title-icon"></i>Anti-Metas (Redução de Hábitos)</div>
+            <div class="card-title"><i class="ti ti-flame-off icon-orange card-title-icon"></i><span data-i18n="widget.antiGoals">Anti-Metas (Redução de Hábitos)</span></div>
             <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); abrirModalAntiMetas()" title="Configurar Anti-Meta"><i class="ti ti-settings"></i></button>
           </div>
           <div id="dash-antimetas-content"></div>
         </div>
         <div class="card dash-draggable bento-item" id="dash-pendentes-card" draggable="false" data-widget-id="lancamentos-pendentes" style="display:none">
           <div class="card-header">
-            <div class="card-title">Parcelas e lançamentos pendentes</div>
+            <div class="card-title" data-i18n="widget.pendingInstallments">Parcelas e lançamentos pendentes</div>
             <div class="metric-sub" id="dash-pendentes-total"></div>
           </div>
           <div id="dash-pendentes-list"></div>
         </div>
         <div class="card dash-draggable bento-item" id="dash-ultimos-card" draggable="false" data-widget-id="ultimos-lancamentos">
           <div class="card-header">
-            <div class="card-title"><span id="dash-ultimos-title">Últimos lançamentos</span></div>
-            <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); expandirCardMagicMove(this, 'lancamentos')">Ver todos</button>
+            <div class="card-title"><span id="dash-ultimos-title" data-i18n="widget.latestTransactions">Últimos lançamentos</span></div>
+            <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); expandirCardMagicMove(this, 'lancamentos')" data-i18n="widget.viewAll">Ver todos</button>
           </div>
-          <div class="table-wrap table-responsive"><table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th>Status</th><th style="text-align:right">Valor</th></tr></thead><tbody id="dash-ultimos"></tbody></table></div>
+          <div class="table-wrap table-responsive"><table><thead><tr><th data-i18n="table.date">Data</th><th data-i18n="table.description">Descrição</th><th data-i18n="table.category">Categoria</th><th data-i18n="table.account">Conta</th><th data-i18n="table.status">Status</th><th style="text-align:right" data-i18n="table.amount">Valor</th></tr></thead><tbody id="dash-ultimos"></tbody></table></div>
         </div>
       </div>
     </div>
@@ -324,8 +405,8 @@
       <div class="card" style="padding:.875rem 1.25rem">
         <div style="display:flex;gap:8px;align-items:center">
           <i class="ti ti-bolt" style="color:var(--accent);font-size:18px;flex-shrink:0"></i>
-          <input type="text" id="rapido-texto" placeholder='Lançamento rápido — ex: "Uber 25,90 ontem no Nubank", "Ifood 50 hoje Itaú", "recebi 300 freela na Carteira"' oninput="atualizarPreviewSmartAdd()" onkeydown="seEnviar(event, criarLancamentoRapido)">
-          <button class="btn btn-primary btn-sm" onclick="criarLancamentoRapido()"><i class="ti ti-corner-down-left"></i> Lançar</button>
+          <input type="text" id="rapido-texto" data-i18n-placeholder="filter.quickPlaceholder" placeholder='Lançamento rápido — ex: "Uber 25,90 ontem no Nubank", "Ifood 50 hoje Itaú", "recebi 300 freela na Carteira"' oninput="atualizarPreviewSmartAdd()" onkeydown="seEnviar(event, criarLancamentoRapido)">
+          <button class="btn btn-primary btn-sm" onclick="criarLancamentoRapido()"><i class="ti ti-corner-down-left"></i> <span data-i18n="filter.addQuick">Lançar</span></button>
         </div>
         <div id="rapido-preview" class="smart-add-preview" aria-live="polite"></div>
         <div class="help-text" id="rapido-dica">Entende "hoje", "ontem", "amanhã", "anteontem" ou uma data (dd/mm), identifica a conta ou cartão onde entrou/saiu o valor (ex: "no Nubank", "pelo Itaú", "no cartão") e mapeia a categoria automaticamente. Pressione Enter para salvar.</div>
@@ -335,34 +416,34 @@
           <select id="f-mes" onchange="renderLancamentos()"></select>
           <input type="hidden" id="f-modo-mes" value="data">
           <div class="chip-group chip-group-modo-mes" id="filtro-modo-mes-group" role="group" aria-label="Critério do filtro de mês" style="display:none">
-            <button type="button" class="chip-btn active" data-chip-target="f-modo-mes" data-chip-val="data" onclick="selecionarModoFiltroMes('data', this)" title="Filtrar pela data real do lançamento">Por Data</button>
-            <button type="button" class="chip-btn" data-chip-target="f-modo-mes" data-chip-val="fatura" onclick="selecionarModoFiltroMes('fatura', this)" title="Filtrar pelo mês de competência da fatura">Por Fatura</button>
+            <button type="button" class="chip-btn active" data-chip-target="f-modo-mes" data-chip-val="data" onclick="selecionarModoFiltroMes('data', this)" title="Filtrar pela data real do lançamento" data-i18n="filter.byDate">Por Data</button>
+            <button type="button" class="chip-btn" data-chip-target="f-modo-mes" data-chip-val="fatura" onclick="selecionarModoFiltroMes('fatura', this)" title="Filtrar pelo mês de competência da fatura" data-i18n="filter.byStatement">Por Fatura</button>
           </div>
         </div>
         <input type="hidden" id="f-tipo" value="">
         <div class="chip-group" role="group" aria-label="Filtrar por tipo">
-          <button type="button" class="chip-btn active" data-chip-target="f-tipo" data-chip-val="" onclick="selecionarChipFiltro('f-tipo','',this,renderLancamentos)">Todos</button>
-          <button type="button" class="chip-btn" data-chip-target="f-tipo" data-chip-val="receita" onclick="selecionarChipFiltro('f-tipo','receita',this,renderLancamentos)">Receitas</button>
-          <button type="button" class="chip-btn" data-chip-target="f-tipo" data-chip-val="despesa" onclick="selecionarChipFiltro('f-tipo','despesa',this,renderLancamentos)">Despesas</button>
-          <button type="button" class="chip-btn" data-chip-target="f-tipo" data-chip-val="transferencia" onclick="selecionarChipFiltro('f-tipo','transferencia',this,renderLancamentos)">Transferências</button>
+          <button type="button" class="chip-btn active" data-chip-target="f-tipo" data-chip-val="" onclick="selecionarChipFiltro('f-tipo','',this,renderLancamentos)" data-i18n="filter.all">Todos</button>
+          <button type="button" class="chip-btn" data-chip-target="f-tipo" data-chip-val="receita" onclick="selecionarChipFiltro('f-tipo','receita',this,renderLancamentos)" data-i18n="filter.income">Receitas</button>
+          <button type="button" class="chip-btn" data-chip-target="f-tipo" data-chip-val="despesa" onclick="selecionarChipFiltro('f-tipo','despesa',this,renderLancamentos)" data-i18n="filter.expense">Despesas</button>
+          <button type="button" class="chip-btn" data-chip-target="f-tipo" data-chip-val="transferencia" onclick="selecionarChipFiltro('f-tipo','transferencia',this,renderLancamentos)" data-i18n="filter.transfers">Transferências</button>
         </div>
         <input type="hidden" id="f-status" value="">
         <div class="chip-group" role="group" aria-label="Filtrar por status">
-          <button type="button" class="chip-btn active" data-chip-target="f-status" data-chip-val="" onclick="selecionarChipFiltro('f-status','',this,renderLancamentos)">Todos status</button>
-          <button type="button" class="chip-btn" data-chip-target="f-status" data-chip-val="pago" onclick="selecionarChipFiltro('f-status','pago',this,renderLancamentos)">Pagos</button>
-          <button type="button" class="chip-btn" data-chip-target="f-status" data-chip-val="pendente" onclick="selecionarChipFiltro('f-status','pendente',this,renderLancamentos)">Pendentes</button>
+          <button type="button" class="chip-btn active" data-chip-target="f-status" data-chip-val="" onclick="selecionarChipFiltro('f-status','',this,renderLancamentos)" data-i18n="filter.allStatus">Todos status</button>
+          <button type="button" class="chip-btn" data-chip-target="f-status" data-chip-val="pago" onclick="selecionarChipFiltro('f-status','pago',this,renderLancamentos)" data-i18n="filter.paid">Pagos</button>
+          <button type="button" class="chip-btn" data-chip-target="f-status" data-chip-val="pendente" onclick="selecionarChipFiltro('f-status','pendente',this,renderLancamentos)" data-i18n="filter.pending">Pendentes</button>
         </div>
         <select id="f-conta" onchange="renderLancamentos()"></select>
         <select id="f-categoria" onchange="renderLancamentos()"></select>
         <select id="f-tag" onchange="renderLancamentos()"></select>
-        <input type="search" id="f-busca" placeholder="Buscar descrição..." oninput="agendarRenderLancamentos()">
-        <button class="btn btn-sm btn-triagem" id="btn-abrir-triagem" type="button" onclick="abrirModalTriagemCategorias()" title="Caixa de Entrada: classificar lançamentos em 'A Classificar' e 'Outros' agrupados em lote"><i class="ti ti-inbox"></i> Triagem <span class="badge-triagem-count" id="triagem-contagem">0</span></button>
-        <button class="btn btn-sm" onclick="abrirLixeira()" title="Lançamentos excluídos (recuperáveis)"><i class="ti ti-trash"></i> Lixeira <span id="lixeira-contagem"></span></button>
-        <button class="btn btn-sm" id="btn-toggle-view" onclick="alternarEstiloTabela()" title="Alternar visualização Lista/Cards"><i class="ti ti-layout-cards"></i> Estilo Cards</button>
-        <button class="btn btn-sm" id="btn-toggle-calendario" onclick="alternarModoCalendario()" title="Alternar entre Lista/Cards e Calendário"><i class="ti ti-calendar-event"></i> Calendário</button>
-        <button class="btn btn-sm" id="btn-modo-conciliacao" onclick="alternarModoConciliacao()" title="Selecionar vários lançamentos para apagar ou conciliar em lote"><i class="ti ti-checks"></i> Modo Seleção</button>
-        <button class="btn btn-sm" type="button" onclick="conectarBancoPluggy()" title="Conectar banco via Open Finance (Pluggy)"><i class="ti ti-plug-connected"></i> Conectar Banco (Pluggy)</button>
-        <button class="btn btn-sm" onclick="document.getElementById('extrato-file-input').click()" title="Importar extrato bancário (.csv ou .ofx)"><i class="ti ti-file-import"></i> Importar Extrato</button>
+        <input type="search" id="f-busca" data-i18n-placeholder="filter.searchPlaceholder" placeholder="Buscar descrição..." oninput="agendarRenderLancamentos()">
+        <button class="btn btn-sm btn-triagem" id="btn-abrir-triagem" type="button" onclick="abrirModalTriagemCategorias()" title="Caixa de Entrada: classificar lançamentos em 'A Classificar' e 'Outros' agrupados em lote"><i class="ti ti-inbox"></i> <span data-i18n="filter.triage">Triagem</span> <span class="badge-triagem-count" id="triagem-contagem">0</span></button>
+        <button class="btn btn-sm" onclick="abrirLixeira()" title="Lançamentos excluídos (recuperáveis)"><i class="ti ti-trash"></i> <span data-i18n="filter.trash">Lixeira</span> <span id="lixeira-contagem"></span></button>
+        <button class="btn btn-sm" id="btn-toggle-view" onclick="alternarEstiloTabela()" title="Alternar visualização Lista/Cards"><i class="ti ti-layout-cards"></i> <span data-i18n="filter.cardsStyle">Estilo Cards</span></button>
+        <button class="btn btn-sm" id="btn-toggle-calendario" onclick="alternarModoCalendario()" title="Alternar entre Lista/Cards e Calendário"><i class="ti ti-calendar-event"></i> <span data-i18n="filter.calendar">Calendário</span></button>
+        <button class="btn btn-sm" id="btn-modo-conciliacao" onclick="alternarModoConciliacao()" title="Selecionar vários lançamentos para apagar ou conciliar em lote"><i class="ti ti-checks"></i> <span data-i18n="filter.selectionMode">Modo Seleção</span></button>
+        <button class="btn btn-sm" type="button" onclick="conectarBancoPluggy()" title="Conectar banco via Open Finance (Pluggy)"><i class="ti ti-plug-connected"></i> <span data-i18n="dash.connectBank">Conectar Banco (Pluggy)</span></button>
+        <button class="btn btn-sm" onclick="document.getElementById('extrato-file-input').click()" title="Importar extrato bancário (.csv ou .ofx)"><i class="ti ti-file-import"></i> <span data-i18n="filter.importStatement">Importar Extrato</span></button>
         <input type="file" id="extrato-file-input" accept=".csv,.ofx" style="display:none" onchange="lerArquivoExtrato(this.files[0]); this.value='';">
       </div>
       <div id="drilldown-filtro-banner" class="drilldown-banner" style="display:none" role="status" aria-live="polite"></div>
@@ -370,7 +451,7 @@
       <div class="card" id="lanc-card-container" style="padding:0">
         <div class="table-wrap table-responsive" id="lanc-table-wrap">
           <table>
-            <thead id="lanc-thead"><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th>Status</th><th style="text-align:right">Valor</th><th style="width:70px"></th></tr></thead>
+            <thead id="lanc-thead"><tr><th data-i18n="table.date">Data</th><th data-i18n="table.description">Descrição</th><th data-i18n="table.category">Categoria</th><th data-i18n="table.account">Conta</th><th data-i18n="table.status">Status</th><th style="text-align:right" data-i18n="table.amount">Valor</th><th style="width:70px"></th></tr></thead>
             <tbody id="lanc-tbody"></tbody>
           </table>
         </div>
@@ -380,9 +461,9 @@
               <i class="ti ti-receipt-off"></i>
             </div>
           </div>
-          <p>Nenhum lançamento encontrado</p>
-          <span class="empty-subtext">Registre suas despesas e receitas para acompanhar seu fluxo financeiro.</span>
-          <button class="btn btn-primary btn-sm empty-cta" onclick="abrirModalLancamento()"><i class="ti ti-plus"></i> Criar lançamento</button>
+          <p data-i18n="filter.emptyTransactions">Nenhum lançamento encontrado</p>
+          <span class="empty-subtext" data-i18n="filter.emptyTransactionsSub">Registre suas despesas e receitas para acompanhar seu fluxo financeiro.</span>
+          <button class="btn btn-primary btn-sm empty-cta" onclick="abrirModalLancamento()"><i class="ti ti-plus"></i> <span data-i18n="filter.createTransaction">Criar lançamento</span></button>
         </div>
       </div>
       <div class="card" id="view-calendario" style="display:none"></div>
@@ -562,20 +643,20 @@
       <div class="filters">
         <input type="hidden" id="rel-periodo" value="6">
         <div class="chip-group" role="group" aria-label="Período do relatório">
-          <button type="button" class="chip-btn" data-chip-target="rel-periodo" data-chip-val="3" onclick="selecionarChipFiltro('rel-periodo','3',this,renderRelatorios)">Últimos 3 meses</button>
-          <button type="button" class="chip-btn active" data-chip-target="rel-periodo" data-chip-val="6" onclick="selecionarChipFiltro('rel-periodo','6',this,renderRelatorios)">Últimos 6 meses</button>
-          <button type="button" class="chip-btn" data-chip-target="rel-periodo" data-chip-val="12" onclick="selecionarChipFiltro('rel-periodo','12',this,renderRelatorios)">Últimos 12 meses</button>
+          <button type="button" class="chip-btn" data-chip-target="rel-periodo" data-chip-val="3" onclick="selecionarChipFiltro('rel-periodo','3',this,renderRelatorios)" data-i18n="filter.last3m">Últimos 3 meses</button>
+          <button type="button" class="chip-btn active" data-chip-target="rel-periodo" data-chip-val="6" onclick="selecionarChipFiltro('rel-periodo','6',this,renderRelatorios)" data-i18n="filter.last6m">Últimos 6 meses</button>
+          <button type="button" class="chip-btn" data-chip-target="rel-periodo" data-chip-val="12" onclick="selecionarChipFiltro('rel-periodo','12',this,renderRelatorios)" data-i18n="filter.last12m">Últimos 12 meses</button>
         </div>
         <select id="rel-hashtag" onchange="renderRelatorios()" title="Filtrar análises por #Hashtag">
-          <option value="">Todas as #Hashtags</option>
+          <option value="" data-i18n="filter.allHashtags">Todas as #Hashtags</option>
         </select>
       </div>
       <div id="relatorio-imprimivel">
         <div class="grid4" id="rel-kpis"></div>
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Gastos por categoria</div>
-            <div class="metric-sub">Comparativo Inteligente (MoM): mês atual vs mês anterior</div>
+            <div class="card-title" data-i18n="reports.spendingByCategory">Gastos por categoria</div>
+            <div class="metric-sub" data-i18n="reports.momSub">Comparativo Inteligente (MoM): mês atual vs mês anterior</div>
           </div>
           <div style="position:relative; height:260px; width:100%">
             <canvas id="rel-categorias-chart"></canvas>
@@ -748,21 +829,6 @@
           </label>
         </div>
         <div class="help-text">Quando ativo, exibe um banner no topo do sistema, adiciona automaticamente a hashtag da viagem (ex: <code>#viagem_paris</code>) na descrição de novos lançamentos e ignora alertas de limite de orçamento no Simulador What-If e no Dashboard.</div>
-      </div>
-      <div class="card" id="card-aparencia-temas">
-        <div class="card-header" style="margin-bottom:.5rem;flex-wrap:wrap;gap:8px">
-          <div class="card-title"><i class="ti ti-palette" style="color:var(--accent);margin-right:6px"></i>Aparência &amp; Temas</div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-sm" onclick="alternarTema()" title="Alternar rapidamente entre Modo Escuro e Modo Claro">
-              <i class="ti ti-sun-moon"></i> Alternar Claro / Escuro
-            </button>
-            <button type="button" class="btn btn-sm btn-primary" id="btn-abrir-modal-temas" onclick="abrirModalTemas()" title="Abrir biblioteca flutuante de temas">
-              <i class="ti ti-palette"></i> Escolher Tema
-            </button>
-          </div>
-        </div>
-        <div class="help-text" style="margin-bottom:.75rem">Personalize o modo Claro/Escuro, o tema visual e a cor de destaque do painel. A noz do esquilo e os gráficos acompanham automaticamente.</div>
-        <div class="config-tema-resumo" id="config-tema-resumo" onclick="abrirModalTemas()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirModalTemas();}" title="Clique para abrir o seletor de temas"></div>
       </div>
       <div class="card">
         <div class="card-title" style="margin-bottom:.75rem">Categorias &amp; Subcategorias (Hierarquia)</div>
@@ -2020,7 +2086,7 @@
     <div class="modal-head">
       <div class="modal-title" style="display:flex;align-items:center;gap:8px">
         <i class="ti ti-sparkles" style="color:var(--accent);font-size:19px"></i>
-        <span>Novidades da Atualização (Patch Notes)</span>
+        <span data-i18n="patchNotes.title">Novidades da Atualização (Patch Notes)</span>
       </div>
       <button class="modal-close" onclick="fecharModalPatchNotes()"><i class="ti ti-x"></i></button>
     </div>
@@ -2031,27 +2097,27 @@
           <div class="patch-notes-edition">COFIN Enterprise Edition</div>
           <div class="patch-date-label" id="patch-notes-date">Atualização de Dezembro de 2026</div>
         </div>
-        <span class="patch-version-pill" id="patch-notes-version-badge"><i class="ti ti-rocket"></i> v1.7.5</span>
+        <span class="patch-version-pill" id="patch-notes-version-badge"><i class="ti ti-rocket"></i> v0.8.0</span>
       </div>
 
       <div class="patch-section">
         <div class="patch-section-title">✨ Novo</div>
         <ul class="patch-list" id="patch-list-novo">
           <li>
-            <strong class="patch-item-title">Biblioteca de 9 Temas (Padrão Securo) + Contraste WCAG</strong>
-            <span class="patch-item-desc">Novo modal flutuante em grade 3×3 em <strong>Configurações → Aparência</strong> com 9 paletas (<strong>COFIN</strong>, <strong>Oceano</strong>, <strong>Floresta</strong>, <strong>Pôr do sol</strong>, <strong>Grafite</strong>, <strong>Meia-noite</strong>, <strong>Terminal</strong>, <strong>Nebulosa</strong> e <strong>Alto contraste</strong>), modos <strong>Claro</strong>, <strong>Escuro</strong> e <strong>Sistema</strong>, variável <code>--accent-fg</code> garantindo leitura em 100% dos filtros/botões ativos e noz do logotipo do esquilo (<code>Squirrel.svg</code>) reativa ao tema.</span>
+            <strong class="patch-item-title">Menu Flutuante de Preferências no Rodapé da Sidebar</strong>
+            <span class="patch-item-desc">Novo gatilho compacto no rodapé da barra lateral (com bolinha discreta de status do sync e versão clicável <code>Versão v0.8.0</code>) reunindo <strong>Alterar senha</strong> (em breve), <strong>Baixar backup</strong>, <strong>Verificar atualizações</strong>, <strong>Aparência</strong> e <strong>Idioma</strong>.</span>
           </li>
           <li>
-            <strong class="patch-item-title">Dashboard Modular em 12 Colunas, Redimensionamento por Arraste &amp; Seletor Rápido</strong>
-            <span class="patch-item-desc">No modo <strong>Personalizar Dashboard</strong>, arraste as bordas direita e inferior para redimensionar widgets livremente (com alça vertical, botão rápido <code>↔</code> e redesenho automático dos gráficos), controle o tamanho dos KPIs (<code>Compacto</code>, <code>Normal</code>, <code>Ampliado</code>), oculte/reexiba blocos e navegue pelos meses com o seletor compacto (<code>Dez 2026</code>) e popover de grade mensal/anual.</span>
+            <strong class="patch-item-title">Internacionalização em 4 Idiomas (PT-BR, EN, ES e FR)</strong>
+            <span class="patch-item-desc">Novo módulo <code>i18n.js</code> com troca instantânea de idioma sem recarregar a janela, adaptando navegação, barra superior, meses do seletor/gráficos, KPIs, widgets, filtros e modais.</span>
           </li>
           <li>
-            <strong class="patch-item-title">Construtor Avançado de Regras (Lógica E/OU &amp; Prioridade)</strong>
-            <span class="patch-item-desc">Crie regras com múltiplas condições (<code>Descrição</code>, <code>Tipo</code>, <code>Valor</code>) combinadas por <strong>E</strong> / <strong>OU</strong>, nome personalizado, prioridade numérica, prévia ao vivo e aplicação imediata aos lançamentos compatíveis (sincronizado via GitHub Gist).</span>
+            <strong class="patch-item-title">Backup JSON com Criptografia Local (AES-GCM) &amp; Modal de Atualizações</strong>
+            <span class="patch-item-desc">Modal dedicado <strong>Baixar backup</strong> (JSON simples ou criptografado via <code>PBKDF2</code> + <code>AES-GCM</code>) e modal <strong>Atualizações do COFIN</strong> com status da versão em execução e preferência de checagem automática.</span>
           </li>
           <li>
-            <strong class="patch-item-title">Identidade Visual com Esquilo SVG &amp; Sidebar Retrátil Alinhada</strong>
-            <span class="patch-item-desc">Logo do esquilo sempre visível e alinhada no mesmo eixo entre sidebar aberta e recolhida, clique na logo retornando ao Dashboard, seta <code>&lt;</code> / <code>&gt;</code> centralizada na borda direita no hover e cabeçalho alinhado com a barra superior da página.</span>
+            <strong class="patch-item-title">Ícone Oficial Squircle Escuro Multi-Resolução</strong>
+            <span class="patch-item-desc">Novo ícone mestre <code>assets/icon-squircle.svg</code> (512×512) e arquivos rasterizados <code>assets/icon.png</code> e <code>assets/icon.ico</code> (7 camadas de 16px a 256px) integrados à barra de tarefas do Windows, janela, Alt+Tab, favicon e instalador NSIS.</span>
           </li>
         </ul>
       </div>
@@ -2060,12 +2126,8 @@
         <div class="patch-section-title">🛠️ Melhorado/Corrigido</div>
         <ul class="patch-list" id="patch-list-melhorado">
           <li>
-            <strong class="patch-item-title">Triagem, Titulares, Tarifas e Juros &amp; Abatimento de Devoluções</strong>
-            <span class="patch-item-desc">Reconhecimento automático de transferências internas entre titulares (<code>STATE.titularesContas</code>), nova categoria dedicada <code>Tarifas e Juros</code>, abatimento correto de devoluções de Pix e estornos bancários, neutralização de liquidações técnicas e Dicionário BR ampliado (<code>Jaé</code>, <code>Lalamove</code>, <code>Kalunga</code>, <code>Cardif</code>).</span>
-          </li>
-          <li>
-            <strong class="patch-item-title">Modal de Revisão de Importação (Pluggy/OFX) &amp; Changelog</strong>
-            <span class="patch-item-desc">Layout amplo em 2 andares com suporte a transferências internas unilaterais sem duplicação de saldo, trava total de movimentação de widgets fora do modo de edição e correção de quebra em <code>&lt;code&gt;</code> inline no Patch Notes (<code>cofin-cerebro.json</code>).</span>
+            <strong class="patch-item-title">Auditoria &amp; Limpeza Completa de Código, CSS e Assets</strong>
+            <span class="patch-item-desc">Remoção de ~45 KB de SVGs base64 legados, funções e canais IPC obsoletos, consolidação de seletores duplicados em <code>style.css</code>, tradução dos chips de widgets ocultos no Dashboard e sincronização do <code>manifest.json</code>.</span>
           </li>
         </ul>
       </div>
@@ -2074,14 +2136,14 @@
         <div class="patch-section-title">🗑️ Removido</div>
         <ul class="patch-list" id="patch-list-removido">
           <li>
-            <span class="patch-item-desc">Seletor de tema redundante da barra superior (movido para o modal flutuante em Configurações), subtítulo excedente da marca na sidebar e cores <code>#fff</code> fixas sobre acentos claros que prejudicavam o contraste.</span>
+            <span class="patch-item-desc">Card redundante de temas da tela Configurações (centralizado em <strong>Aparência</strong> no menu da sidebar), ícones legados antigos (<code>build/icon.ico</code>, <code>cofin-icon*.png</code>, <code>cofin-icon.svg</code>) e dependência não utilizada <code>electron-reloader</code>.</span>
           </li>
         </ul>
       </div>
     </div>
 
     <div class="modal-actions" style="margin-top:1.1rem">
-      <button type="button" class="btn btn-primary" onclick="fecharModalPatchNotes()"><i class="ti ti-check"></i> Entendido, explorar novidades</button>
+      <button type="button" class="btn btn-primary" onclick="fecharModalPatchNotes()"><i class="ti ti-check"></i> <span data-i18n="patchNotes.cta">Entendido, explorar novidades</span></button>
     </div>
   </div>
 </div>
@@ -2527,28 +2589,92 @@
       <div>
         <div class="modal-title" style="display:flex;align-items:center;gap:8px">
           <i class="ti ti-palette" style="color:var(--accent);font-size:18px"></i>
-          <span>Temas</span>
+          <span data-i18n="themes.title">Temas</span>
         </div>
-        <div class="help-text">Escolha o modo e a paleta do painel. A noz do esquilo e os gráficos atualizam na hora.</div>
+        <div class="help-text" data-i18n="themes.subtitle">Escolha o modo e a paleta do painel. A noz do esquilo e os gráficos atualizam na hora.</div>
       </div>
-      <button type="button" class="modal-close" onclick="fecharModal('modal-temas')" title="Fechar" aria-label="Fechar">
+      <button type="button" class="modal-close" onclick="fecharModal('modal-temas')" data-i18n-title="common.close" title="Fechar" aria-label="Fechar">
         <i class="ti ti-x"></i>
       </button>
     </div>
 
     <div class="modal-tema-segmented" role="group" aria-label="Modo de aparência">
       <button type="button" class="modal-tema-seg-btn" id="modal-tema-mode-light" onclick="selecionarModoTema('light', true)" aria-pressed="false">
-        <i class="ti ti-sun"></i><span>Claro</span>
+        <i class="ti ti-sun"></i><span data-i18n="themes.modeLight">Claro</span>
       </button>
       <button type="button" class="modal-tema-seg-btn active" id="modal-tema-mode-dark" onclick="selecionarModoTema('dark', true)" aria-pressed="true">
-        <i class="ti ti-moon"></i><span>Escuro</span>
+        <i class="ti ti-moon"></i><span data-i18n="themes.modeDark">Escuro</span>
       </button>
       <button type="button" class="modal-tema-seg-btn" id="modal-tema-mode-system" onclick="selecionarModoTema('system', true)" aria-pressed="false">
-        <i class="ti ti-device-desktop"></i><span>Sistema</span>
+        <i class="ti ti-device-desktop"></i><span data-i18n="themes.modeSystem">Sistema</span>
       </button>
     </div>
 
     <div class="modal-tema-grid-3x3" id="modal-temas-grid"></div>
+  </div>
+</div>
+
+<!-- MODAL BAIXAR BACKUP (PADRÃO SECURO) -->
+<div class="modal-bg" id="modal-baixar-backup" onclick="if(event.target === this) fecharModal('modal-baixar-backup')">
+  <div class="modal securo-action-modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" style="display:flex;align-items:center;gap:8px">
+          <i class="ti ti-database-export" style="color:var(--accent);font-size:18px"></i>
+          <span data-i18n="backupModal.title">Baixar backup</span>
+        </div>
+        <div class="help-text" data-i18n="backupModal.subtitle">Um arquivo com todas as contas, transações, categorias e regras deste painel, em JSON.</div>
+      </div>
+      <button type="button" class="modal-close" onclick="fecharModal('modal-baixar-backup')" data-i18n-title="common.close" title="Fechar" aria-label="Fechar">
+        <i class="ti ti-x"></i>
+      </button>
+    </div>
+
+    <div class="fg" style="margin-top:.85rem">
+      <label for="backup-modal-senha" data-i18n="backupModal.passwordLabel">Senha (opcional)</label>
+      <input type="password" id="backup-modal-senha" autocomplete="new-password" data-i18n-placeholder="backupModal.passwordPlaceholder" placeholder="Deixe em branco para um backup sem criptografia" onkeydown="if(event.key==='Enter'){event.preventDefault();confirmarBaixarBackupModal();}">
+    </div>
+
+    <div class="modal-actions" style="margin-top:1.15rem">
+      <button type="button" class="btn" onclick="fecharModal('modal-baixar-backup')" data-i18n="backupModal.cancel">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btn-confirmar-baixar-backup" onclick="confirmarBaixarBackupModal()">
+        <i class="ti ti-download"></i> <span data-i18n="backupModal.confirm">Baixar backup</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL VERIFICAR ATUALIZAÇÕES (PADRÃO SECURO) -->
+<div class="modal-bg" id="modal-verificar-atualizacoes" onclick="if(event.target === this) fecharModal('modal-verificar-atualizacoes')">
+  <div class="modal securo-action-modal">
+    <div class="modal-head">
+      <div class="updates-modal-head-left">
+        <div class="modal-title" data-i18n="updatesModal.title">Atualizações do COFIN</div>
+        <span class="updates-version-pill" id="updates-modal-version-pill">v0.8.0 • em execução</span>
+      </div>
+      <button type="button" class="modal-close" onclick="fecharModal('modal-verificar-atualizacoes')" data-i18n-title="common.close" title="Fechar" aria-label="Fechar">
+        <i class="ti ti-x"></i>
+      </button>
+    </div>
+
+    <div class="updates-status-card is-uptodate" id="updates-modal-status-card" role="status" aria-live="polite">
+      <span class="updates-status-icon" id="updates-modal-status-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+      </span>
+      <span class="updates-status-text" id="updates-modal-status-text">Você está na versão mais recente — v0.8.0</span>
+    </div>
+
+    <div class="updates-auto-row">
+      <span class="updates-auto-label" data-i18n="updatesModal.autoCheck">Verificar novas atualizações automaticamente</span>
+      <label class="switch-toggle" style="margin:0">
+        <input type="checkbox" id="updates-modal-auto-check" checked onchange="alternarAutoCheckUpdates(this.checked)">
+        <span class="switch-slider"></span>
+      </label>
+    </div>
+
+    <div class="modal-actions" style="margin-top:1.15rem;justify-content:flex-end">
+      <button type="button" class="btn" onclick="fecharModal('modal-verificar-atualizacoes')" data-i18n="updatesModal.close">Fechar</button>
+    </div>
   </div>
 </div>
 
@@ -2574,6 +2700,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 
 </body>

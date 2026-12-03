@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, nativeImage, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -143,16 +143,6 @@ ipcMain.on('win:close', (evento) => {
 ipcMain.handle('win:is-maximized', (evento) => {
   const win = BrowserWindow.fromWebContents(evento.sender);
   return win ? win.isMaximized() : false;
-});
-
-ipcMain.on('cofin:set-window-icon', (evento, dataUrl) => {
-  try {
-    const win = BrowserWindow.fromWebContents(evento.sender);
-    if (win && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
-      const img = nativeImage.createFromDataURL(dataUrl);
-      if (!img.isEmpty()) win.setIcon(img);
-    }
-  } catch (e) {}
 });
 
 /* ================= SHADOW VAULT (AUTO-BACKUP SILENCIOSO) ================= */
@@ -690,8 +680,6 @@ ipcMain.handle('verificar-atualizacoes-agora', async () => {
 });
 
 ipcMain.handle('aplicar-atualizacao', () => executarQuitAndInstall());
-
-ipcMain.on('aplicar-atualizacao', () => executarQuitAndInstall());
 
 /* ================= OPEN FINANCE (PLUGGY CONNECT & CREDENCIAIS .ENV) ================= */
 let pluggyClient = null;
@@ -1280,193 +1268,6 @@ function sanitizarOpcoesConnectToken(opcoesBrutas) {
   };
 }
 
-function hojeLocalISO(deslocDias = 0) {
-  const d = new Date();
-  if (deslocDias) d.setDate(d.getDate() + deslocDias);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function formatarPartesDataLocalISO(ano, mes, dia) {
-  if (!Number.isInteger(ano) || !Number.isInteger(mes) || !Number.isInteger(dia)) return '';
-  if (ano < 1900 || ano > 2100 || mes < 1 || mes > 12 || dia < 1 || dia > 31) return '';
-  const dt = new Date(Date.UTC(ano, mes - 1, dia));
-  if (dt.getUTCFullYear() !== ano || dt.getUTCMonth() !== mes - 1 || dt.getUTCDate() !== dia) return '';
-  return `${String(ano).padStart(4, '0')}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
-}
-
-function extrairDataLocalISO(valorData, contextoOuOpcoes) {
-  const opcoes = (contextoOuOpcoes && typeof contextoOuOpcoes === 'object' && ('retornarVazioSeInvalido' in contextoOuOpcoes || 'silencioso' in contextoOuOpcoes || 'aceitarSerialExcel' in contextoOuOpcoes || 'contexto' in contextoOuOpcoes))
-    ? contextoOuOpcoes
-    : { contexto: contextoOuOpcoes };
-  const retornarVazio = Boolean(opcoes.retornarVazioSeInvalido);
-  const silencioso = Boolean(opcoes.silencioso);
-  const aceitarSerialExcel = opcoes.aceitarSerialExcel !== false;
-
-  const fallbackInvalido = () => {
-    if (retornarVazio) return '';
-    if (!silencioso) {
-      console.warn('[COFIN][Data][Main] Valor de data nulo/inválido; aplicando hojeLocalISO():', valorData, opcoes.contexto || '');
-    }
-    return hojeLocalISO();
-  };
-
-  if (valorData === null || valorData === undefined || valorData === '') {
-    return fallbackInvalido();
-  }
-
-  if (valorData instanceof Date) {
-    if (!isNaN(valorData.getTime())) {
-      const isoDate = formatarPartesDataLocalISO(
-        valorData.getFullYear(),
-        valorData.getMonth() + 1,
-        valorData.getDate()
-      );
-      if (isoDate) return isoDate;
-    }
-    return fallbackInvalido();
-  }
-
-  if (typeof valorData === 'number' && Number.isFinite(valorData)) {
-    if (Number.isInteger(valorData) && valorData >= 19000101 && valorData <= 21001231) {
-      const sNum = String(valorData);
-      const isoNum = formatarPartesDataLocalISO(
-        parseInt(sNum.slice(0, 4), 10),
-        parseInt(sNum.slice(4, 6), 10),
-        parseInt(sNum.slice(6, 8), 10)
-      );
-      if (isoNum) return isoNum;
-    }
-    if (aceitarSerialExcel && valorData >= 1 && valorData <= 90000) {
-      const diasInteiros = Math.floor(valorData);
-      const baseMs = Date.UTC(1899, 11, diasInteiros < 60 ? 31 : 30);
-      const dtExcel = new Date(baseMs + diasInteiros * 86400000);
-      const isoExcel = formatarPartesDataLocalISO(
-        dtExcel.getUTCFullYear(),
-        dtExcel.getUTCMonth() + 1,
-        dtExcel.getUTCDate()
-      );
-      if (isoExcel) return isoExcel;
-    }
-    if (valorData >= 1e9) {
-      const ms = valorData < 1e12 ? valorData * 1000 : valorData;
-      const dtUnix = new Date(ms);
-      if (!isNaN(dtUnix.getTime())) {
-        const isoUnix = formatarPartesDataLocalISO(
-          dtUnix.getFullYear(),
-          dtUnix.getMonth() + 1,
-          dtUnix.getDate()
-        );
-        if (isoUnix) return isoUnix;
-      }
-    }
-    return fallbackInvalido();
-  }
-
-  const s = String(valorData).trim().replace(/^["']|["']$/g, '');
-  if (!s) return fallbackInvalido();
-
-  if (aceitarSerialExcel && /^\d{5}(?:[.,]\d+)?$/.test(s)) {
-    const numSerial = parseFloat(s.replace(',', '.'));
-    if (Number.isFinite(numSerial) && numSerial >= 20000 && numSerial <= 73050) {
-      const diasInteiros = Math.floor(numSerial);
-      const baseMs = Date.UTC(1899, 11, 30);
-      const dtExcel = new Date(baseMs + diasInteiros * 86400000);
-      const isoExcel = formatarPartesDataLocalISO(
-        dtExcel.getUTCFullYear(),
-        dtExcel.getUTCMonth() + 1,
-        dtExcel.getUTCDate()
-      );
-      if (isoExcel) return isoExcel;
-    }
-  }
-
-  // a) DD/MM/YYYY (ou DD/MM/YY ou DD-MM-YYYY), com ou sem hora
-  const mBR = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:[\sT].*)?$/);
-  if (mBR) {
-    const p1 = parseInt(mBR[1], 10);
-    const p2 = parseInt(mBR[2], 10);
-    let ano = parseInt(mBR[3], 10);
-    if (mBR[3].length === 2) ano = ano < 70 ? 2000 + ano : 1900 + ano;
-    let dia = p1;
-    let mes = p2;
-    if (p2 > 12 && p1 <= 12) {
-      mes = p1;
-      dia = p2;
-    }
-    const isoBR = formatarPartesDataLocalISO(ano, mes, dia);
-    if (isoBR) return isoBR;
-    return fallbackInvalido();
-  }
-
-  // b) OFX: YYYYMMDD ou YYYYMMDDHHMMSS[-3:BRT]
-  const mOFX = s.match(/^(\d{4})(\d{2})(\d{2})(?:$|[\d.\[\s])/);
-  if (mOFX) {
-    const isoOFX = formatarPartesDataLocalISO(
-      parseInt(mOFX[1], 10),
-      parseInt(mOFX[2], 10),
-      parseInt(mOFX[3], 10)
-    );
-    if (isoOFX) return isoOFX;
-    return fallbackInvalido();
-  }
-
-  // c) e d) ISO YYYY-MM-DD com ou sem hora e fuso
-  const mISO = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$/i);
-  if (mISO) {
-    const ano = parseInt(mISO[1], 10);
-    const mes = parseInt(mISO[2], 10);
-    const dia = parseInt(mISO[3], 10);
-    const hora = mISO[4];
-    const min = mISO[5];
-    const seg = mISO[6] || '00';
-    const msStr = mISO[7] || '0';
-    const tz = mISO[8] || '';
-
-    if (!hora || !tz) {
-      const isoSimples = formatarPartesDataLocalISO(ano, mes, dia);
-      if (isoSimples) return isoSimples;
-      return fallbackInvalido();
-    }
-
-    const ehUtcZero = /^(?:Z|[+-]00:?00)$/i.test(tz);
-    const ehMeiaNoiteExata = hora === '00' && min === '00' && seg === '00' && /^0+$/.test(msStr);
-    if (ehUtcZero && ehMeiaNoiteExata) {
-      const isoMeiaNoite = formatarPartesDataLocalISO(ano, mes, dia);
-      if (isoMeiaNoite) return isoMeiaNoite;
-      return fallbackInvalido();
-    }
-
-    const tzNorm = tz.toUpperCase() === 'Z'
-      ? 'Z'
-      : (tz.includes(':') ? tz : `${tz.slice(0, 3)}:${tz.slice(3)}`);
-    const isoParaParse = `${String(ano).padStart(4, '0')}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}T${hora}:${min}:${seg}${mISO[7] ? '.' + mISO[7] : ''}${tzNorm}`;
-    const dtComFuso = new Date(isoParaParse);
-    if (!isNaN(dtComFuso.getTime())) {
-      const isoLocal = formatarPartesDataLocalISO(
-        dtComFuso.getFullYear(),
-        dtComFuso.getMonth() + 1,
-        dtComFuso.getDate()
-      );
-      if (isoLocal) return isoLocal;
-    }
-    return fallbackInvalido();
-  }
-
-  if (/[a-zA-Z]{3}/.test(s)) {
-    const dtFallback = new Date(s);
-    if (!isNaN(dtFallback.getTime())) {
-      const isoFallback = formatarPartesDataLocalISO(
-        dtFallback.getFullYear(),
-        dtFallback.getMonth() + 1,
-        dtFallback.getDate()
-      );
-      if (isoFallback) return isoFallback;
-    }
-  }
-
-  return fallbackInvalido();
-}
-
 function preservarDataBrutaPluggy(valor) {
   if (valor === null || valor === undefined) return null;
   if (valor instanceof Date && !isNaN(valor.getTime())) {
@@ -1990,10 +1791,6 @@ ipcMain.handle('pluggy:openConnectInBrowser', async (_evento, params) => {
     };
   }
 });
-
-function calcularDataInicioPadraoPluggy(diasAtras = 365) {
-  return hojeLocalISO(-Math.abs(Number(diasAtras) || 365));
-}
 
 async function obterContasPluggyComFallback(client, itemIdInformado, accountType, itemIdsExtras = []) {
   const extrairContas = (accountsResponse) => {

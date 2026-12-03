@@ -28,6 +28,7 @@ jobs:
         run: |
           node --check main.js
           node --check preload.js
+          node --check i18n.js
           node --check app.js
 
       - name: Build and publish Windows installer
