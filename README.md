@@ -2,14 +2,16 @@
   <img src="assets/icon-squircle.svg" alt="COFIN Logo" width="88" height="88" />
   <h1>COFIN — Controle Financeiro Pessoal & Familiar</h1>
   <p>
-    <strong>Aplicativo Desktop Offline-First em Electron</strong> com Dashboard Modular em 12 Colunas Redimensionável,
-    Biblioteca de 9 Temas (Claro, Escuro e Sistema com Contraste WCAG), Motor de Auto-Categorização v2 (CNAE + Regras E/OU + Aprendizado Silencioso),
-    Cérebro de Categorias na Nuvem via GitHub Gist Privado, Open Finance Híbrido (Pluggy v2 + OFX Drag &amp; Drop),
-    integração Make.com + OneDrive, sincronização familiar P2P em rede local, OCR nativo, Shadow Vault e atualizações OTA via GitHub Releases.
+    <strong>Aplicativo Desktop em Electron + PostgreSQL (Supabase) com Modo Offline Preservado</strong> — Dashboard Modular em 12 Colunas Redimensionável,
+    Workspaces Pessoal &amp; Grupos Compartilhados com Convites por E-mail, Divisão de Despesas &amp; Acerto Líquido,
+    Biblioteca de 9 Temas (Claro, Escuro e Sistema com Contraste WCAG), Internacionalização em 4 Idiomas (PT-BR, EN, ES e FR),
+    Motor de Auto-Categorização v2 (CNAE + Regras E/OU + Aprendizado Silencioso), Open Finance Híbrido (Pluggy v2 + OFX Drag &amp; Drop),
+    OCR nativo, Shadow Vault e atualizações OTA via GitHub Releases.
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/vers%C3%A3o-0.8.0-1A6FE0?style=for-the-badge" alt="Versão 0.8.0" />
+    <img src="https://img.shields.io/badge/vers%C3%A3o-1.0.0-1A6FE0?style=for-the-badge" alt="Versão 1.0.0" />
+    <img src="https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase PostgreSQL" />
     <img src="https://img.shields.io/badge/Electron-32.0-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 32" />
     <img src="https://img.shields.io/badge/Windows-NSIS%20Installer-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows NSIS" />
     <img src="https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?style=for-the-badge&logo=github-actions&logoColor=white" alt="GitHub Actions" />
@@ -21,11 +23,11 @@
 
 ## Sumário
 
-1. [Novidades da v0.8.0](#1-novidades-da-v080)
+1. [Novidades da v1.0.0](#1-novidades-da-v100)
 2. [Instalação e Primeiros Passos](#2-instalação-e-primeiros-passos)
 3. [Guia Passo a Passo de Uso do Painel](#3-guia-passo-a-passo-de-uso-do-painel)
 4. [Motor de Auto-Categorização v2 com Aprendizado](#4-motor-de-auto-categorização-v2-com-aprendizado)
-5. [Cérebro de Categorias na Nuvem (GitHub Gist Privado)](#5-cérebro-de-categorias-na-nuvem-github-gist-privado)
+5. [Nuvem PostgreSQL (Supabase), Workspaces Compartilhados &amp; Acertos](#5-nuvem-postgresql-supabase-workspaces-compartilhados--acertos)
 6. [Como Conectar no Pluggy (Open Finance)](#6-como-conectar-no-pluggy-open-finance)
 7. [Como Conectar no Make.com (Gravação Automática em Planilha)](#7-como-conectar-no-makecom-gravação-automática-em-planilha)
 8. [Como Conectar no OneDrive (Leitura & Sincronização)](#8-como-conectar-no-onedrive-leitura--sincronização)
@@ -36,16 +38,24 @@
 
 ---
 
-## 1. Novidades da v0.8.0
+## 1. Novidades da v1.0.0
 
-* **Menu Flutuante de Preferências no Rodapé da Sidebar & Versão Clicável:** Novo gatilho compacto no rodapé da barra lateral (estilo Securo, com bolinha discreta de status do sync + tooltip e versão simplificada `Versão v0.8.0` / `v0.8.0` clicável para abrir o Changelog) reunindo exatamente 5 ações: **Alterar senha** *(gancho planejado para futura integração PostgreSQL)*, **Baixar backup**, **Verificar atualizações**, **Aparência** (acesso centralizado ao modal 3×3 de Temas) e **Idioma**.
-* **Internacionalização Completa em 4 Idiomas (`i18n.js`):** Suporte nativo para **Português (BR)**, **English**, **Español** e **Français** com troca instantânea sem recarregar a janela, traduzindo sidebar, barra superior, seletor de mês/ano, KPIs, widgets e chips ocultos do Dashboard, filtros comuns e modais (persistido em `STATE.config.idioma`).
-* **Modal "Baixar backup" com Criptografia Local (PBKDF2 + AES-GCM):** Gere um backup JSON completo (`cofin-backup-YYYY-MM-DD.json`) ou proteja com senha opcional criptografada localmente via Web Crypto (`cofin-backup-YYYY-MM-DD.cofin.enc.json` em AES-GCM 256 bits).
-* **Modal "Verificar atualizações" (Padrão Securo):** Pílula de status da versão em execução (`v0.8.0 • em execução`), card de verificação integrado ao Auto-Updater OTA e preferência persistida **"Verificar novas atualizações automaticamente"** (`STATE.config.autoCheckUpdates`).
-* **Auditoria & Limpeza Completa de Código, CSS e Assets:** Remoção de código morto (~45 KB de SVGs base64 legados, funções e canais IPC obsoletos, dependência `electron-reloader` e ícones antigos), consolidação de seletores CSS duplicados e atualização do `manifest.json` para `assets/icon.png`.
+* **Banco PostgreSQL em Nuvem (Supabase) &amp; Autenticação Completa (`supabase-client.js`):** Login, Cadastro, **Alterar senha**, fluxo **Esqueci minha senha** (recuperação por e-mail com listener `PASSWORD_RECOVERY`) e acesso ao **Modo local (offline)** preservado sem exigir conta.
+* **Workspaces Compartilhados &amp; Convites por E-mail (`CofinWorkspaces`):** Alterne instantaneamente entre seu workspace **Pessoal** e grupos compartilhados (ex.: *Casa*, *Casal*, *Viagem*) pelo menu flutuante no rodapé da sidebar, com criação/gestão de grupos, papéis (`Dono` / `Membro`), envio/cancelamento de convites e aceite/recusa rápida via RPC `accept_workspace_invitation`.
+* **Persistência por Workspace, Realtime &amp; Migração Segura (`db.js`):** Leitura e escrita por diff em `accounts`, `categories`, `transactions`, `rules`, `category_memory` e `user_preferences`, com cache local isolado por `workspace_id`, Realtime leve e ferramenta **Importar dados locais para a nuvem** (envio em lotes de 200 lançamentos, 100% idempotente e preservando o backup offline original).
+* **Divisão de Despesas &amp; Acerto Líquido do Grupo (`transaction_splits`):** Em grupos compartilhados, informe **Quem pagou** e divida despesas em modo **Igualitário** (precisão de centavos) ou **Personalizado**, com badges na tabela de lançamentos e painel **Acertos** calculando automaticamente a compensação líquida entre pares (*quem deve quanto a quem*) e quitação total ou por item.
+* **Confirmações Customizadas (`cofinConfirm`) &amp; Remoção do GitHub Gist:** Eliminação definitiva de caixas nativas `window.confirm()` (substituídas por modal assíncrono compatível com os 9 temas) e remoção completa da sincronização legada via GitHub Gist.
+* **Build de Produção &amp; Auto-Update OTA:** Script `scripts/prepare-build-config.js` para injeção segura de `supabase.build.json` (fora do Git) no empacotamento NSIS Windows (`npm run build:win`).
 
 <details>
-<summary><strong>Ver novidades anteriores (v0.7.5, v0.7.0, v0.6.0 e v0.5.0)</strong></summary>
+<summary><strong>Ver novidades anteriores (v0.8.0, v0.7.5, v0.7.0, v0.6.0 e v0.5.0)</strong></summary>
+
+### v0.8.0
+* **Menu Flutuante de Preferências no Rodapé da Sidebar & Versão Clicável:** Novo gatilho compacto no rodapé da barra lateral (estilo Securo, com bolinha discreta de status do sync + tooltip e versão clicável para abrir o Changelog) reunindo **Alterar senha**, **Baixar backup**, **Verificar atualizações**, **Aparência** e **Idioma**.
+* **Internacionalização Completa em 4 Idiomas (`i18n.js`):** Suporte nativo para **Português (BR)**, **English**, **Español** e **Français** com troca instantânea sem recarregar a janela.
+* **Modal "Baixar backup" com Criptografia Local (PBKDF2 + AES-GCM):** Backup JSON simples ou criptografado localmente via Web Crypto (AES-GCM 256 bits).
+* **Modal "Verificar atualizações" (Padrão Securo):** Pílula de status da versão em execução, verificação OTA e preferência persistida de checagem automática.
+* **Auditoria & Limpeza Completa de Código, CSS e Assets:** Remoção de código morto, ícones legados e dependência `electron-reloader`.
 
 ### v0.7.5
 * **Biblioteca de 9 Temas (Padrão Securo) & Contraste WCAG (`--accent-fg`):** Novo modal flutuante de temas em grade 3×3, oferecendo 9 paletas (**COFIN**, **Oceano**, **Floresta**, **Pôr do sol**, **Grafite**, **Meia-noite**, **Terminal**, **Nebulosa** e **Alto contraste**) com suporte completo aos modos **Claro**, **Escuro** e **Sistema** (`matchMedia` em tempo real). A variável dedicada `--accent-fg` (com fallback por luminância sRGB) garante legibilidade WCAG em 100% dos botões primários, pílulas/filtros segmentados ativos e badges — incluindo acentos claros como **Grafite** no modo escuro.
@@ -85,7 +95,7 @@
 
 ### Opção A — Instalador Windows (Recomendado)
 1. Acesse a aba **[Releases](https://github.com/pedrotsongas-ai/COFIN/releases)** do repositório.
-2. Baixe o instalador mais recente: **`COFIN-Setup-0.8.0.exe`**.
+2. Baixe o instalador mais recente: **`COFIN-Setup-1.0.0.exe`**.
 3. Execute o instalador e conclua o assistente. A partir daí, futuras atualizações chegam automaticamente via **Auto-Update OTA**.
 
 ### Opção B — Executar a partir do Código-Fonte
@@ -152,20 +162,15 @@ Ao importar transações (Pluggy, OFX ou Planilha na Nuvem), o COFIN neutraliza 
 
 ---
 
-## 5. Cérebro de Categorias na Nuvem (GitHub Gist Privado)
+## 5. Nuvem PostgreSQL (Supabase), Workspaces Compartilhados & Acertos
 
-Se você usa o COFIN em mais de um computador (ex.: notebook e PC de casa), pode manter **Categorias, Subcategorias, Regras de Auto-Categorização e Memória Silenciosa** sincronizados automaticamente via um **GitHub Gist Privado** (`cofin-cerebro.json`) — sem expor credenciais no `localStorage` nem em backups `.json`.
+A partir da **v1.0.0**, o COFIN sincroniza contas, cartões, categorias, lançamentos, regras, memória de auto-categorização, preferências e divisão de despesas diretamente em um banco **PostgreSQL no Supabase** com **Row-Level Security (RLS)**, mantendo o **Modo Local (offline)** 100% funcional.
 
-### Passo a Passo
-1. **Crie um Personal Access Token no GitHub:**
-   * Acesse **GitHub → Settings → Developer settings → Personal access tokens** e gere um token marcando apenas o escopo mínimo **`gist`**.
-2. **Configure no COFIN (PC 1):**
-   * Vá em **Categorias & Contas → Sincronização de Categorias (GitHub Gist Privado)** e clique em **Configurar Token (.env)**.
-   * Informe o token (deixe o campo `Gist ID` em branco na primeira vez) e clique em **Validar e Salvar**.
-   * O COFIN valida o token diretamente em `api.github.com/user`, salva `GITHUB_GIST_TOKEN` no `.env`, hidrata a memória a partir do histórico já classificado (`hidratarMemoriaDoHistorico`), cria o Gist estritamente **privado** (`public: false`) e salva o `GITHUB_GIST_ID` no `.env`.
-3. **Conecte no 2º computador (PC 2):**
-   * Basta informar o mesmo token no modal **Configurar Token (.env)** (o `Gist ID` é opcional, pois o COFIN localiza automaticamente seu Gist privado `cofin-cerebro.json`).
-   * O merge inteligente combina categorias, regras (remapeando `contaId` automaticamente pelo `contaNome`) e memória silenciosa respeitando tombstones de exclusão, e oferece um toast em 1 clique para reprocessar lançamentos pendentes recém-cobertos pelas regras recebidas.
+### Como funciona
+1. **Autenticação segura:** Crie uma conta ou entre pelo modal inicial (com suporte a **Alterar senha** no menu da sidebar e **Esqueci minha senha** por e-mail).
+2. **Workspaces Pessoal &amp; Grupos Compartilhados:** No menu flutuante do rodapé da sidebar, crie grupos (ex.: *Casa*, *Casal*, *Viagem*), convide participantes por e-mail e alterne entre workspaces com isolamento completo de dados e cache local separado (`cofin_ws_cache_<workspaceId>`).
+3. **Migração segura do histórico local:** Se você já usava o COFIN offline, clique em **Importar dados locais para este workspace** em **Categorias &amp; Contas** (ou no banner do Dashboard). O envio é feito em lotes de 200 lançamentos, de forma 100% idempotente e sem alterar seu backup local original.
+4. **Divisão de despesas e Acertos líquidos:** Em workspaces compartilhados, defina **Quem pagou** e divida despesas em modo **Igualitário** ou **Personalizado** no modal de lançamento. Acompanhe o saldo líquido compensado entre membros pelo botão **Acertos** no Dashboard e marque acertos como quitados em 1 clique.
 
 ---
 
@@ -299,16 +304,17 @@ O COFIN possui uma camada global inteligente de **Drag & Drop** ativa em qualque
 
 ### Scripts disponíveis
 ```bash
-npm start     # Inicia o COFIN em modo de desenvolvimento (Electron)
-npm run icons # Regenera assets/icon.png (512x512) e assets/icon.ico (16–256px) a partir do SVG mestre
-npm run dist  # Gera o instalador Windows NSIS em dist/COFIN-Setup-0.8.0.exe
+npm start         # Inicia o COFIN em modo de desenvolvimento (Electron)
+npm run icons     # Regenera assets/icon.png (512x512) e assets/icon.ico (16–256px) a partir do SVG mestre
+npm run build:win # Injeta supabase.build.json a partir do .env e gera dist/COFIN-Setup-1.0.0.exe
 ```
 
 ### Pipeline Automatizado CI/CD ([`.github/workflows/release.yml`](.github/workflows/release.yml))
-Todo push de tag semântica `v*` (ex.: `v0.8.0`) dispara o GitHub Actions em `windows-latest`:
+Todo push de tag semântica `v*` (ex.: `v1.0.0`) dispara o GitHub Actions em `windows-latest`:
 1. `npm ci` usando o `package-lock.json` versionado;
-2. Validação de sintaxe em `main.js`, `preload.js` e `app.js` via `node --check`;
-3. Empacotamento NSIS e publicação automática no **GitHub Releases** (`COFIN-Setup-0.8.0.exe`, `.blockmap` e `latest.yml`) para entrega **Auto-Update OTA**.
+2. Validação de sintaxe em `main.js`, `preload.js`, `supabase-client.js`, `db.js`, `i18n.js`, `app.js` e `scripts/prepare-build-config.js` via `node --check`;
+3. Injeção segura de `supabase.build.json` quando os secrets `SUPABASE_URL` e `SUPABASE_ANON_KEY` estiverem configurados;
+4. Empacotamento NSIS e publicação automática no **GitHub Releases** (`COFIN-Setup-1.0.0.exe`, `.blockmap` e `latest.yml`) para entrega **Auto-Update OTA**.
 
 ### Estrutura do Repositório
 ```text
@@ -318,13 +324,17 @@ COFIN/
 │   ├── icon-squircle.svg           # Ícone mestre Squircle Escuro (512×512)
 │   ├── icon.png                    # Ícone rasterizado 512×512 (favicon / geral)
 │   └── icon.ico                    # Ícone Windows multi-resolução (16–256px)
-├── scripts/generate-icons.js       # Gerador automático de icon.png e icon.ico via Electron
+├── scripts/
+│   ├── generate-icons.js           # Gerador automático de icon.png e icon.ico via Electron
+│   └── prepare-build-config.js     # Gera supabase.build.json (ignorado pelo Git) para o build
 ├── Squirrel.svg                    # Logotipo oficial do esquilo com noz reativa ao tema
+├── supabase-client.js              # Autenticação Supabase (CofinAuth) e Workspaces/Convites (CofinWorkspaces)
+├── db.js                           # Camada PostgreSQL/Supabase (CofinDB), cache por workspace, Realtime e Splits
 ├── i18n.js                         # Internacionalização completa (PT-BR, EN, ES, FR)
-├── app.js                          # Domínio, Dashboard 12 colunas, 9 Temas, Auto-Categorização v2, Gist Sync e UI
-├── index.html                      # Estrutura HTML, menu de preferências, modais (Temas, Backup, Updates, Revisão, Triagem, Regras E/OU) e Patch Notes
+├── app.js                          # Domínio, Dashboard 12 colunas, 9 Temas, Auto-Categorização v2, Acertos e UI
+├── index.html                      # Estrutura HTML, tela de Login, menu de workspaces/preferências, modais e Patch Notes
 ├── style.css                       # Design System com 9 Temas (Claro/Escuro/Sistema), Contraste WCAG e Grid 12 colunas
-├── main.js                         # Main Process Electron (Pluggy v2 IPC, GitHub Gist IPC, P2P :45000, OTA)
+├── main.js                         # Main Process Electron (Supabase config IPC, Pluggy v2 IPC, P2P :45000, OTA)
 ├── preload.js                      # contextBridge seguro com allowlist de canais IPC
 ├── Cenario_COFIN_Make.json         # Blueprint pronto para importação no Make.com
 ├── dev-app-update.yml              # Diagnóstico OTA em desenvolvimento
@@ -336,5 +346,5 @@ COFIN/
 ---
 
 <p align="center">
-  <strong>COFIN v0.8.0</strong> · Offline-First, Privacidade Local e Produtividade Financeira · Licença <strong>ISC</strong>
+  <strong>COFIN v1.0.0</strong> · PostgreSQL em Nuvem, Grupos Compartilhados e Modo Offline Preservado · Licença <strong>ISC</strong>
 </p>

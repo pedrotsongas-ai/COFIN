@@ -1,15 +1,16 @@
 {
   "name": "cofin",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "description": "COFIN - Controle Financeiro",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder",
+    "build:win": "node scripts/prepare-build-config.js && electron-builder --win",
+    "dist": "node scripts/prepare-build-config.js && electron-builder",
     "icons": "node scripts/generate-icons.js"
   },
   "build": {
-    "appId": "com.seuapp.cofin",
+    "appId": "com.cofin.app",
     "productName": "COFIN",
     "icon": "assets/icon.png",
     "directories": {
@@ -17,6 +18,9 @@
     },
     "files": [
       "**/*",
+      "supabase.build.json",
+      "assets/**/*",
+      "node_modules/@supabase/**/*",
       "!dist/**",
       "!~backups/**",
       "!.github/**",
@@ -24,6 +28,8 @@
       "!dev-app-update.yml",
       "!.env",
       "!.env.*",
+      "!COFIN.lnk",
+      "!*.lnk",
       "!LINK MAKE.txt",
       "!Cenario_COFIN_Make.json",
       "!Iniciar COFIN.bat",
@@ -31,7 +37,9 @@
       "!*.bak"
     ],
     "win": {
-      "target": "nsis",
+      "target": [
+        "nsis"
+      ],
       "icon": "assets/icon.ico"
     },
     "nsis": {
@@ -51,6 +59,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "dotenv": "^18.0.10",
     "electron-log": "^5.4.4",
     "electron-updater": "^6.8.11",

@@ -20,6 +20,7 @@ latest*.yml
 *.log
 .env
 .env.*
+supabase.build.json
 coverage/
 .eslintcache
 

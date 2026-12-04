@@ -1,6 +1,6 @@
 /* ================= ESTADO E PERSISTÊNCIA ================= */
-const CURRENT_VERSION = '0.8.0';
-const APP_VERSAO = '0.8.0 · r19';
+const CURRENT_VERSION = '1.0.0';
+const APP_VERSAO = '1.0.0 · r20';
 const STORAGE_KEY = 'controle-financeiro-dados';
 
 const SUBCATEGORIAS_PADRAO_MAP = {
@@ -2292,6 +2292,20 @@ async function salvarWebhookMake() {
 }
 
 function persistirStateNoLocalStorage() {
+  if (typeof modoNuvemSupabaseAtivo === 'function' && modoNuvemSupabaseAtivo()) {
+    // Em modo Supabase autenticado, NUNCA sobrescreve nem apaga o STORAGE_KEY do modo offline
+    if (typeof CofinDB !== 'undefined' && _cofinActiveWorkspaceId) {
+      if (_cofinDbSuprimirSync) {
+        CofinDB.saveWorkspaceCache(_cofinActiveWorkspaceId, STATE);
+      } else {
+        CofinDB.scheduleWorkspaceSync(_cofinActiveWorkspaceId, STATE);
+      }
+    }
+    if (typeof agendarSyncPreferenciasUsuarioSupabase === 'function' && !_cofinDbSuprimirSync) {
+      agendarSyncPreferenciasUsuarioSupabase();
+    }
+    return;
+  }
   const serializado = JSON.stringify(STATE);
   localStorage.setItem(STORAGE_KEY, serializado);
   try { localStorage.removeItem('STATE'); } catch (e) {}
@@ -3042,6 +3056,100 @@ function fecharConfirmacao() {
     btnSingle.onclick = null;
   }
   confirmCallbackAtivo = null;
+}
+
+/* ---- Helper reutilizável de confirmação assíncrona (Promise<boolean>) ---- */
+var _cofinConfirmCleanup = null;
+function cofinConfirm(options) {
+  const opts = typeof options === 'string' ? { message: options } : (options || {});
+  const overlay = document.getElementById('modal-confirmacao-cofin');
+  const iconEl = document.getElementById('cofin-confirm-icon');
+  const titleEl = document.getElementById('cofin-confirm-title');
+  const msgEl = document.getElementById('cofin-confirm-message');
+  const btnCancel = document.getElementById('cofin-confirm-cancel-btn');
+  const btnOk = document.getElementById('cofin-confirm-ok-btn');
+
+  if (!overlay || !titleEl || !msgEl || !btnCancel || !btnOk) {
+    return Promise.resolve(false);
+  }
+
+  if (typeof _cofinConfirmCleanup === 'function') {
+    _cofinConfirmCleanup(false);
+  }
+
+  const isDanger = opts.variant === 'danger';
+  const title = opts.title || (isDanger ? 'Confirmar exclusão' : 'Confirmar ação');
+  const message = opts.message || '';
+  const cancelText = opts.cancelText || tr('backupModal.cancel', 'Cancelar');
+  const confirmText = opts.confirmText || 'Confirmar';
+
+  if (iconEl) {
+    iconEl.className = `cofin-confirm-icon ${isDanger ? 'is-danger' : 'is-default'}`;
+    iconEl.innerHTML = isDanger
+      ? '<i class="ti ti-alert-triangle"></i>'
+      : '<i class="ti ti-circle-check"></i>';
+  }
+  titleEl.textContent = title;
+  msgEl.textContent = message;
+  btnCancel.textContent = cancelText;
+  btnOk.className = `btn ${isDanger ? 'btn-danger' : 'btn-primary'}`;
+  btnOk.textContent = confirmText;
+
+  const prevFocused = (typeof document !== 'undefined' && document.activeElement) ? document.activeElement : null;
+
+  return new Promise((resolve) => {
+    let settled = false;
+
+    const finalizar = (resultado) => {
+      if (settled) return;
+      settled = true;
+      overlay.classList.remove('open');
+      overlay.setAttribute('aria-hidden', 'true');
+      btnCancel.removeEventListener('click', onCancelClick);
+      btnOk.removeEventListener('click', onOkClick);
+      overlay.removeEventListener('click', onBackdropClick);
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (_cofinConfirmCleanup === finalizar) _cofinConfirmCleanup = null;
+      if (prevFocused && typeof prevFocused.focus === 'function') {
+        try { prevFocused.focus(); } catch (e) {}
+      }
+      resolve(Boolean(resultado));
+    };
+
+    const onCancelClick = () => finalizar(false);
+    const onOkClick = () => finalizar(true);
+    const onBackdropClick = (ev) => {
+      if (ev.target === overlay) finalizar(false);
+    };
+    const onKeyDown = (ev) => {
+      if (!overlay.classList.contains('open')) return;
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finalizar(false);
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (document.activeElement === btnCancel) {
+          finalizar(false);
+        } else {
+          finalizar(true);
+        }
+      }
+    };
+
+    _cofinConfirmCleanup = finalizar;
+    btnCancel.addEventListener('click', onCancelClick);
+    btnOk.addEventListener('click', onOkClick);
+    overlay.addEventListener('click', onBackdropClick);
+    document.addEventListener('keydown', onKeyDown, true);
+
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+    setTimeout(() => {
+      try { btnOk.focus(); } catch (e) {}
+    }, 30);
+  });
 }
 
 function abrirConfirmacaoExclusaoParcelas(lancamento, itensGrupo) {
@@ -5664,7 +5772,7 @@ function renderLancamentos(opcoes) {
       : '';
     return `<tr data-id="${l.id}"${classesTr ? ` class="${classesTr}"` : ''}${attrCliqueTr}>
       <td>${chkConcil}${dataFmt}</td>
-      <td>${formatarDescricaoComHashtags(l.descricao)}${badgeDescOrig}${badgeEstornoCartaoHTML(l)}${badgeParcelaHTML(l)}${subCatsBadge}${badgesTagsHTML(l)}${comprovanteIconHTML(l)}</td>
+      <td>${formatarDescricaoComHashtags(l.descricao)}${badgeDescOrig}${badgeEstornoCartaoHTML(l)}${badgeParcelaHTML(l)}${typeof badgeDivisaoGrupoHTML === 'function' ? badgeDivisaoGrupoHTML(l) : ''}${subCatsBadge}${badgesTagsHTML(l)}${comprovanteIconHTML(l)}</td>
       <td><span class="badge badge-cat${ehAClassificar ? ' badge-a-classificar' : ''}">${escHtml(formatarCategoriaExibicao(l.categoria))}</span></td>
       <td>${escHtml(l.conta || '-')}${badgeFaturaCompetenciaHTML(l)}</td>
       <td>${badgeStatusHTML(l, !ehTransfItem && !modoConciliacaoAtivo)}</td>
@@ -6592,6 +6700,9 @@ function abrirModalLancamento(id) {
     parcelasSelect.disabled = false;
     parcelasObs.style.display = 'none';
   }
+  if (typeof inicializarDivisaoGrupoNoModalLancamento === 'function') {
+    inicializarDivisaoGrupoNoModalLancamento(l);
+  }
   abrirModal('modal-lancamento');
 }
 async function salvarLancamento() {
@@ -6611,6 +6722,21 @@ async function salvarLancamento() {
   const tags = parseTags(document.getElementById('lanc-tags').value);
   const parcelas = id ? 1 : (parseInt(document.getElementById('lanc-parcelas').value, 10) || 1);
   if (!data || !descricao || !valorTotal) { toast('Preencha data, descrição e valor.', 'err'); return; }
+
+  // Validação da Divisão no Grupo (workspaces shared + despesa)
+  let infoDivisaoGrupo = null;
+  if (typeof validarEColetarDivisaoGrupoModal === 'function' && typeof workspaceAtivoCompartilhado === 'function' && workspaceAtivoCompartilhado() && tipo === 'despesa') {
+    infoDivisaoGrupo = validarEColetarDivisaoGrupoModal(valorTotal);
+    if (!infoDivisaoGrupo || infoDivisaoGrupo.erro) {
+      if (infoDivisaoGrupo && infoDivisaoGrupo.erro) toast(infoDivisaoGrupo.erro, 'err');
+      return;
+    }
+  }
+  const gerarIdNovoLanc = () => (typeof modoNuvemSupabaseAtivo === 'function' && modoNuvemSupabaseAtivo() && typeof CofinDB !== 'undefined' && typeof CofinDB.generateUuid === 'function')
+    ? CofinDB.generateUuid()
+    : uid();
+  const paidByGrupo = infoDivisaoGrupo ? infoDivisaoGrupo.paidByUserId : undefined;
+  const lancsSalvosParaSplits = [];
 
   // Modo Viagem Ativo: injeta automaticamente a hashtag da viagem em novos lançamentos
   if (!id && STATE.config && STATE.config.modoViagem && STATE.config.modoViagem.ativo && STATE.config.modoViagem.hashtag) {
@@ -6802,6 +6928,8 @@ async function salvarLancamento() {
         item.conta = conta;
         item.tags = tags;
         item.valor = novoValor;
+        if (paidByGrupo) item.paid_by_user_id = paidByGrupo;
+        lancsSalvosParaSplits.push({ id: item.id, valor: novoValor });
         item.grupoId = grupoId;
         item.parcelaGrupo = grupoId;
         item.parcelaAtual = numParcela;
@@ -6880,9 +7008,11 @@ async function salvarLancamento() {
         reembolsoDevedor: devedorReembolso || (ehReembolsavel ? anterior.reembolsoDevedor : undefined),
         reembolsado: anterior.reembolsado || false,
         garantiaFim, garantiaMeses,
+        paid_by_user_id: paidByGrupo || anterior.paid_by_user_id,
         sincronizado: false
       };
       if (idx >= 0) STATE.lancamentos[idx] = editado; else STATE.lancamentos.push(editado);
+      lancsSalvosParaSplits.push({ id: editado.id, valor: valorTotal });
       if (typeof registrarAprendizadoSilencioso === 'function') {
         registrarAprendizadoSilencioso(editado, categoria, {
           tag: (Array.isArray(tags) && tags[0]) || ''
@@ -6922,11 +7052,13 @@ async function salvarLancamento() {
         dataVencimentoFatura = calcularVencimentoFatura(aFat, mFat, cartaoConta.diaFechamento || 1, cartaoConta.diaVencimento || 10);
       }
 
+      const novoParcId = gerarIdNovoLanc();
       STATE.lancamentos.push({
-        id: uid(), tipo, data: dataParcela,
+        id: novoParcId, tipo, data: dataParcela,
         dataCompra: data,
         descricao: `${descricao} (${i}/${parcelas})`,
         categoria, conta, valor: centavos / 100,
+        paid_by_user_id: paidByGrupo,
         origem: 'manual', sincronizado: false,
         grupoId: grupoId,
         parcelaGrupo: grupoId,
@@ -6946,6 +7078,7 @@ async function salvarLancamento() {
         garantiaFim: i === 1 ? garantiaFim : undefined,
         garantiaMeses: i === 1 ? garantiaMeses : undefined
       });
+      lancsSalvosParaSplits.push({ id: novoParcId, valor: centavos / 100 });
     }
     toast(`${parcelas} parcelas criadas, distribuídas mês a mês no cartão/conta.`, 'ok');
   } else {
@@ -6964,10 +7097,12 @@ async function salvarLancamento() {
       dataVencimentoFatura = calcularVencimentoFatura(comp.ano, comp.mes, fech, cartaoConta.diaVencimento || 10);
     }
 
+    const novoLancId = gerarIdNovoLanc();
     STATE.lancamentos.push({
-      id: uid(), tipo, data: dataLancamento,
+      id: novoLancId, tipo, data: dataLancamento,
       dataCompra: data,
       descricao, categoria, conta, valor: valorTotal,
+      paid_by_user_id: paidByGrupo,
       origem: 'manual', sincronizado: false,
       faturaAno, faturaMes, dataVencimentoFatura,
       pago: cartaoConta ? false : pago,
@@ -6980,6 +7115,7 @@ async function salvarLancamento() {
       anexoNome, anexoPath,
       garantiaFim, garantiaMeses
     });
+    lancsSalvosParaSplits.push({ id: novoLancId, valor: valorTotal });
     if (typeof registrarAprendizadoSilencioso === 'function') {
       registrarAprendizadoSilencioso({ tipo, descricao, categoria, tags }, categoria, {
         tag: (Array.isArray(tags) && tags[0]) || ''
@@ -6995,6 +7131,10 @@ async function salvarLancamento() {
   const savePromise = salvarDados();
   const minWait = new Promise(res => setTimeout(res, 400));
   await Promise.all([savePromise, minWait]);
+
+  if (infoDivisaoGrupo && lancsSalvosParaSplits.length > 0 && typeof persistirSplitsLancamentosSalvos === 'function') {
+    await persistirSplitsLancamentosSalvos(lancsSalvosParaSplits, infoDivisaoGrupo, valorTotal);
+  }
 
   if (btnSalvar) {
     btnSalvar.classList.remove('btn-loading');
@@ -7560,6 +7700,7 @@ function renderBlocoCategoriaMacroConfig(c) {
 }
 function renderConfig() {
   normalizarHierarquiaCategorias();
+  if (typeof atualizarUIMigracaoNuvem === 'function') atualizarUIMigracaoNuvem();
   if (typeof renderBibliotecaTemas === 'function') renderBibliotecaTemas();
   popularMacroPaiConfigSelect();
   const despesa = STATE.categorias.filter(c => c.tipo === 'despesa');
@@ -7598,7 +7739,6 @@ function renderConfig() {
     }).join('') || '<span class="help-text">Nenhuma regra cadastrada.</span>';
   }
   if (typeof renderRegrasCategoriaConfig === 'function') renderRegrasCategoriaConfig();
-  if (typeof atualizarUISyncCerebroGist === 'function') atualizarUISyncCerebroGist();
   atualizarSegurancaUI();
   atualizarUIModoViagem();
   atualizarUIBackup();
@@ -7629,7 +7769,6 @@ async function adicionarCategoria() {
     document.getElementById('cat-nome').value = '';
     await salvarDados();
     renderConfig();
-    if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('categoria');
     toast(`Subcategoria "${macro.nome} › ${nome}" adicionada!`, 'ok');
     return;
   }
@@ -7642,7 +7781,6 @@ async function adicionarCategoria() {
   document.getElementById('cat-orcamento').value = '';
   await salvarDados();
   renderConfig();
-  if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('categoria');
   toast(`Categoria principal "${nome}" adicionada!`, 'ok');
 }
 async function adicionarSubcategoriaRapida(idxMacro) {
@@ -7664,7 +7802,6 @@ async function adicionarSubcategoriaRapida(idxMacro) {
   }
   await salvarDados();
   renderConfig();
-  if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('categoria');
   toast(`Subcategoria "${macro.nome} › ${subNome}" criada!`, 'ok');
 }
 async function removerSubcategoria(idxMacro, idxSub) {
@@ -7680,7 +7817,6 @@ async function removerSubcategoria(idxMacro, idxSub) {
   }
   await salvarDados();
   renderConfig();
-  if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('categoria');
 }
 async function removerCategoria(idx) {
   const removida = STATE.categorias[idx];
@@ -7689,7 +7825,6 @@ async function removerCategoria(idx) {
   }
   STATE.categorias.splice(idx, 1);
   await salvarDados(); renderConfig();
-  if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('categoria');
 }
 async function editarOrcamentoCategoria(idx) {
   const cat = STATE.categorias[idx];
@@ -7701,7 +7836,6 @@ async function editarOrcamentoCategoria(idx) {
   cat.orcamento = valor > 0 ? valor : undefined;
   cat.atualizadoEm = new Date().toISOString();
   await salvarDados(); renderConfig(); renderDashboard();
-  if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('categoria');
 }
 async function salvarConta() {
   const idxEdicao = document.getElementById('conta-id').value;
@@ -8661,7 +8795,13 @@ function cancelarEdicaoReceitaFixa() {
 async function removerReceitaFixa(id) {
   const r = (STATE.receitasFixas || []).find(x => x.id === id);
   const nome = r ? r.descricao : 'esta receita';
-  if (!confirm(`Deseja remover ${nome}? Os lançamentos já creditados no extrato serão preservados.`)) return;
+  const confirmado = await cofinConfirm({
+    title: 'Remover receita fixa',
+    message: `Deseja remover ${nome}? Os lançamentos já creditados no extrato serão preservados.`,
+    confirmText: 'Remover',
+    variant: 'danger'
+  });
+  if (!confirmado) return;
 
   STATE.receitasFixas = (STATE.receitasFixas || []).filter(x => x.id !== id);
   if (document.getElementById('recfixa-id')?.value === id) cancelarEdicaoReceitaFixa();
@@ -18052,6 +18192,9 @@ document.addEventListener('click', (e) => {
   alternarEstadoCarregamento(true);
   const veioDoLoginMs = await msTratarRetornoDoLogin(); // voltando da tela de login da Microsoft (site/celular)
   await carregarDados();
+  if (typeof inicializarAutenticacaoSupabase === 'function') {
+    await inicializarAutenticacaoSupabase();
+  }
   inicializarSyncFamiliarP2P();
   await gerarLancamentosRecorrentes();
   await processarReceitasAutomatizadas();
@@ -18059,9 +18202,6 @@ document.addEventListener('click', (e) => {
   verificarPatchNotes();
   atualizarStatusSync();
   atualizarUIBackup();
-  if (typeof inicializarSyncCerebroGitHub === 'function') {
-    inicializarSyncCerebroGitHub().catch(() => {});
-  }
   setTimeout(() => { executarBackupSilencioso(false).catch(() => {}); }, 1500);
   if (document.readyState === 'complete') {
     setTimeout(verificarViradaDeMesAutomatica, 250);
@@ -18285,6 +18425,10 @@ function alternarMenuPreferenciasSidebar(ev) {
   const abrindo = !pop.classList.contains('open');
   if (abrindo) {
     atualizarUIMenuIdioma();
+    if (typeof renderMenuWorkspacesSidebar === 'function') renderMenuWorkspacesSidebar();
+    if (typeof usuarioEstaLogadoSupabase === 'function' && usuarioEstaLogadoSupabase() && typeof carregarWorkspacesEConvites === 'function') {
+      carregarWorkspacesEConvites({ silencioso: true }).catch(() => {});
+    }
     pop.classList.add('open');
     pop.setAttribute('aria-hidden', 'false');
     if (trigger) {
@@ -18364,6 +18508,18 @@ function aplicarIdiomaInterface(reRenderizarTelas = true) {
   }
 
   if (typeof renderModalTemas === 'function') renderModalTemas();
+  if (typeof atualizarUISidebarAuth === 'function') atualizarUISidebarAuth();
+  if (typeof renderMenuWorkspacesSidebar === 'function') renderMenuWorkspacesSidebar();
+  if (typeof atualizarUIMigracaoNuvem === 'function') atualizarUIMigracaoNuvem();
+  if (typeof atualizarBotaoAcertosDashboard === 'function') atualizarBotaoAcertosDashboard();
+  const modalAcertos = document.getElementById('modal-acertos-grupo');
+  if (modalAcertos && modalAcertos.classList.contains('open') && typeof renderModalAcertosGrupo === 'function') {
+    renderModalAcertosGrupo();
+  }
+  const modalWs = document.getElementById('modal-gerenciar-workspace');
+  if (modalWs && modalWs.classList.contains('open') && typeof renderModalGerenciarWorkspace === 'function') {
+    renderModalGerenciarWorkspace();
+  }
 
   if (reRenderizarTelas) {
     try { renderDashboard(); } catch (e) {}
@@ -18579,6 +18735,2424 @@ async function abrirModalVerificarAtualizacoes() {
     } finally {
       window._verificandoUpdateSilenciosoModal = false;
     }
+  }
+}
+
+/* ================= AUTENTICAÇÃO SUPABASE (FASE 2 — LOGIN, CADASTRO, PERFIL, ALTERAR SENHA & SAIR) ================= */
+var _cofinAuthSession = null;
+var _cofinAuthProfile = null;
+var _cofinAuthConfigured = false;
+var _cofinAuthLocalModeSession = false;
+var _cofinAuthAbaAtual = 'login';
+var _cofinAuthListenerUnsub = null;
+
+function obterChaveModoLocalAuth() {
+  return 'cofin-auth-local-mode';
+}
+
+function obterSvgEngrenagemPrefs() {
+  return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+}
+
+function extrairIniciaisUsuario(nome, email) {
+  const limpo = String(nome || '').trim();
+  if (limpo) {
+    const partes = limpo.split(/\s+/).filter(Boolean);
+    if (partes.length >= 2) {
+      return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+    }
+    return limpo.slice(0, 2).toUpperCase();
+  }
+  const em = String(email || '').trim();
+  return em ? em[0].toUpperCase() : 'U';
+}
+
+function usuarioEstaLogadoSupabase() {
+  return Boolean(_cofinAuthSession && _cofinAuthSession.user);
+}
+
+function atualizarUISidebarAuth() {
+  const logado = usuarioEstaLogadoSupabase();
+  const avatarEl = document.getElementById('sb-prefs-avatar');
+  const glyphEl = document.getElementById('sb-prefs-avatar-glyph');
+  const titleEl = document.getElementById('sb-prefs-title');
+  const subEl = document.getElementById('sb-prefs-sub');
+  const badgeEl = document.getElementById('sb-invite-badge');
+  const wsSectionEl = document.getElementById('sb-ws-section');
+  const btnEntrar = document.getElementById('btn-prefs-entrar');
+  const btnAlterarSenha = document.getElementById('btn-prefs-alterar-senha');
+  const logoutDiv = document.getElementById('sb-prefs-logout-divider');
+  const btnSair = document.getElementById('btn-prefs-sair');
+
+  if (logado) {
+    const user = _cofinAuthSession.user;
+    const email = (_cofinAuthProfile && _cofinAuthProfile.email) || user.email || '';
+    const nome = (_cofinAuthProfile && _cofinAuthProfile.name)
+      || (user.user_metadata && user.user_metadata.name)
+      || (email ? email.split('@')[0] : 'COFIN');
+    const wsAtivo = (typeof obterWorkspaceAtivo === 'function') ? obterWorkspaceAtivo() : null;
+
+    if (wsAtivo) {
+      if (avatarEl) {
+        avatarEl.classList.remove('is-user');
+        avatarEl.classList.toggle('is-ws-personal', wsAtivo.kind !== 'shared');
+        avatarEl.classList.toggle('is-ws-shared', wsAtivo.kind === 'shared');
+      }
+      if (glyphEl) {
+        glyphEl.innerHTML = wsAtivo.kind === 'shared'
+          ? obterSvgWorkspaceUsers(15)
+          : obterSvgWorkspaceHome(15);
+      }
+      if (titleEl) titleEl.textContent = obterNomeExibicaoWorkspace(wsAtivo);
+      if (subEl) {
+        subEl.removeAttribute('data-i18n');
+        const roleLabel = obterRotuloPapelWorkspace(wsAtivo.role).toUpperCase();
+        subEl.textContent = email ? `${email} · ${roleLabel}` : roleLabel;
+      }
+    } else {
+      if (avatarEl) {
+        avatarEl.classList.remove('is-ws-personal', 'is-ws-shared');
+        avatarEl.classList.add('is-user');
+      }
+      if (glyphEl) glyphEl.textContent = extrairIniciaisUsuario(nome, email);
+      if (titleEl) titleEl.textContent = nome;
+      if (subEl) {
+        subEl.removeAttribute('data-i18n');
+        subEl.textContent = email;
+      }
+    }
+
+    if (badgeEl) {
+      const qtdConvites = Array.isArray(_cofinPendingInvites) ? _cofinPendingInvites.length : 0;
+      if (qtdConvites > 0) {
+        badgeEl.textContent = qtdConvites > 9 ? '9+' : String(qtdConvites);
+        badgeEl.style.display = 'inline-flex';
+      } else {
+        badgeEl.style.display = 'none';
+      }
+    }
+    if (wsSectionEl) wsSectionEl.style.display = '';
+    if (btnEntrar) btnEntrar.style.display = 'none';
+    if (btnAlterarSenha) {
+      btnAlterarSenha.classList.remove('is-disabled');
+      btnAlterarSenha.removeAttribute('data-disabled');
+      btnAlterarSenha.setAttribute('aria-disabled', 'false');
+      btnAlterarSenha.removeAttribute('data-i18n-title');
+      btnAlterarSenha.title = tr('auth.changePasswordTitle', 'Alterar senha');
+    }
+    if (logoutDiv) logoutDiv.style.display = '';
+    if (btnSair) btnSair.style.display = '';
+  } else {
+    if (avatarEl) avatarEl.classList.remove('is-user', 'is-ws-personal', 'is-ws-shared');
+    if (glyphEl) glyphEl.innerHTML = obterSvgEngrenagemPrefs();
+    if (titleEl) titleEl.textContent = 'COFIN';
+    if (subEl) {
+      subEl.setAttribute('data-i18n', 'auth.localModeLabel');
+      subEl.textContent = tr('auth.localModeLabel', 'Modo local');
+    }
+    if (badgeEl) badgeEl.style.display = 'none';
+    if (wsSectionEl) wsSectionEl.style.display = 'none';
+    if (btnEntrar) btnEntrar.style.display = '';
+    if (btnAlterarSenha) {
+      btnAlterarSenha.classList.add('is-disabled');
+      btnAlterarSenha.setAttribute('data-disabled', 'true');
+      btnAlterarSenha.setAttribute('aria-disabled', 'true');
+      btnAlterarSenha.setAttribute('data-i18n-title', 'auth.changePasswordRequiresLogin');
+      btnAlterarSenha.title = tr('auth.changePasswordRequiresLogin', 'Entre na sua conta para alterar a senha');
+    }
+    if (logoutDiv) logoutDiv.style.display = 'none';
+    if (btnSair) btnSair.style.display = 'none';
+  }
+}
+
+function definirFeedbackAuth(msg, tipo = 'error', targetId = 'auth-feedback') {
+  const el = document.getElementById(targetId);
+  if (!el) return;
+  if (!msg) {
+    el.style.display = 'none';
+    el.textContent = '';
+    el.classList.remove('is-error', 'is-success');
+    return;
+  }
+  el.textContent = msg;
+  el.classList.remove('is-error', 'is-success');
+  el.classList.add(tipo === 'success' ? 'is-success' : 'is-error');
+  el.style.display = 'block';
+}
+
+function traduzirErroSupabase(err, fallbackKey = 'auth.errGeneric') {
+  const raw = (err && (err.message || err.error_description)) ? String(err.message || err.error_description) : '';
+  const low = raw.toLowerCase();
+  if (raw === 'SUPABASE_NOT_CONFIGURED') {
+    return tr('auth.errNotConfigured', 'Supabase não configurado no .env. Continue no modo local.');
+  }
+  if (low.includes('invalid login credentials') || low.includes('invalid_credentials')) {
+    return tr('auth.errInvalidCredentials', 'E-mail ou senha inválidos.');
+  }
+  if (low.includes('already registered') || low.includes('already been registered') || low.includes('user already exists')) {
+    return tr('auth.errEmailExists', 'Este e-mail já está cadastrado.');
+  }
+  if (low.includes('password') && (low.includes('at least') || low.includes('weak') || low.includes('6'))) {
+    return tr('auth.errPasswordShort', 'A senha deve ter pelo menos 6 caracteres.');
+  }
+  if (low.includes('invalid email') || low.includes('unable to validate email')) {
+    return tr('auth.errInvalidEmail', 'Informe um e-mail válido.');
+  }
+  return raw || tr(fallbackKey, 'Não foi possível concluir a operação. Tente novamente.');
+}
+
+function alternarAbaAuth(aba) {
+  _cofinAuthAbaAtual = aba === 'signup' ? 'signup' : 'login';
+  definirFeedbackAuth('', 'error', 'auth-feedback');
+
+  const tabsWrap = document.getElementById('auth-tabs');
+  const tabLogin = document.getElementById('auth-tab-login');
+  const tabSignup = document.getElementById('auth-tab-signup');
+  const formLogin = document.getElementById('auth-form-login');
+  const formSignup = document.getElementById('auth-form-signup');
+  const formReset = document.getElementById('auth-form-reset');
+
+  if (tabsWrap) tabsWrap.style.display = 'grid';
+  if (formReset) formReset.style.display = 'none';
+
+  const ehLogin = _cofinAuthAbaAtual === 'login';
+  if (tabLogin) {
+    tabLogin.classList.toggle('active', ehLogin);
+    tabLogin.setAttribute('aria-selected', ehLogin ? 'true' : 'false');
+  }
+  if (tabSignup) {
+    tabSignup.classList.toggle('active', !ehLogin);
+    tabSignup.setAttribute('aria-selected', !ehLogin ? 'true' : 'false');
+  }
+  if (formLogin) formLogin.style.display = ehLogin ? 'flex' : 'none';
+  if (formSignup) formSignup.style.display = ehLogin ? 'none' : 'flex';
+
+  const alvoFoco = document.getElementById(ehLogin ? 'auth-login-email' : 'auth-signup-name');
+  setTimeout(() => { try { if (alvoFoco) alvoFoco.focus(); } catch (e) {} }, 40);
+}
+
+function abrirFluxoRecuperarSenha() {
+  definirFeedbackAuth('', 'error', 'auth-feedback');
+  const tabsWrap = document.getElementById('auth-tabs');
+  const formLogin = document.getElementById('auth-form-login');
+  const formSignup = document.getElementById('auth-form-signup');
+  const formReset = document.getElementById('auth-form-reset');
+  const loginEmailEl = document.getElementById('auth-login-email');
+  const resetEmailEl = document.getElementById('auth-reset-email');
+
+  if (tabsWrap) tabsWrap.style.display = 'none';
+  if (formLogin) formLogin.style.display = 'none';
+  if (formSignup) formSignup.style.display = 'none';
+  if (formReset) formReset.style.display = 'flex';
+
+  if (resetEmailEl && loginEmailEl && loginEmailEl.value.trim()) {
+    resetEmailEl.value = loginEmailEl.value.trim();
+  }
+  setTimeout(() => { try { if (resetEmailEl) resetEmailEl.focus(); } catch (e) {} }, 40);
+}
+
+function voltarParaLoginAuth() {
+  alternarAbaAuth('login');
+}
+
+async function submeterRecuperarSenhaSupabase(ev) {
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+  definirFeedbackAuth('', 'error', 'auth-feedback');
+
+  const emailEl = document.getElementById('auth-reset-email');
+  const btn = document.getElementById('auth-btn-reset');
+  const email = emailEl ? emailEl.value.trim() : '';
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    definirFeedbackAuth(tr('auth.errInvalidEmail', 'Informe um e-mail válido.'), 'error');
+    return;
+  }
+  if (typeof CofinAuth === 'undefined' || typeof CofinAuth.resetPasswordForEmail !== 'function') {
+    definirFeedbackAuth(tr('auth.errNotConfigured', 'Supabase não configurado no .env. Continue no modo local.'), 'error');
+    return;
+  }
+
+  const labelOriginal = btn ? btn.innerHTML : '';
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> ${escHtml(tr('auth.sendingResetLink', 'Enviando...'))}`;
+    }
+    const { error } = await CofinAuth.resetPasswordForEmail(email);
+    if (error) {
+      definirFeedbackAuth(traduzirErroSupabase(error), 'error');
+      return;
+    }
+    definirFeedbackAuth(
+      tr('auth.resetSent', 'Se o e-mail estiver cadastrado, enviamos as instruções de recuperação.'),
+      'success'
+    );
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroSupabase(err), 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = labelOriginal;
+    }
+  }
+}
+
+function abrirTelaAuth(aba = 'login') {
+  const overlay = document.getElementById('auth-screen-overlay');
+  if (!overlay) return;
+  ['auth-login-password', 'auth-signup-password', 'auth-signup-confirm'].forEach((id) => {
+    const inp = document.getElementById(id);
+    if (inp) inp.value = '';
+  });
+  overlay.classList.add('open');
+  overlay.setAttribute('aria-hidden', 'false');
+  alternarAbaAuth(aba);
+}
+
+function fecharTelaAuth() {
+  const overlay = document.getElementById('auth-screen-overlay');
+  if (!overlay) return;
+  overlay.classList.remove('open');
+  overlay.setAttribute('aria-hidden', 'true');
+  definirFeedbackAuth('', 'error', 'auth-feedback');
+}
+
+function abrirTelaAuthPeloMenu() {
+  fecharMenuPreferenciasSidebar();
+  abrirTelaAuth('login');
+}
+
+function continuarModoLocalAuth() {
+  _cofinAuthLocalModeSession = true;
+  try { sessionStorage.setItem(obterChaveModoLocalAuth(), '1'); } catch (e) {}
+  atualizarUISidebarAuth();
+  fecharTelaAuth();
+}
+
+async function submeterLoginSupabase(ev) {
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+  definirFeedbackAuth('', 'error', 'auth-feedback');
+
+  const emailEl = document.getElementById('auth-login-email');
+  const passEl = document.getElementById('auth-login-password');
+  const btn = document.getElementById('auth-btn-login');
+
+  const email = emailEl ? emailEl.value.trim() : '';
+  const senha = passEl ? passEl.value : '';
+
+  if (!email || !senha) {
+    definirFeedbackAuth(tr('auth.errFillAll', 'Preencha todos os campos obrigatórios.'), 'error');
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    definirFeedbackAuth(tr('auth.errInvalidEmail', 'Informe um e-mail válido.'), 'error');
+    return;
+  }
+  if (typeof CofinAuth === 'undefined') {
+    definirFeedbackAuth(tr('auth.errNotConfigured', 'Supabase não configurado no .env. Continue no modo local.'), 'error');
+    return;
+  }
+
+  const labelOriginal = btn ? btn.innerHTML : '';
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> ${escHtml(tr('auth.loadingLogin', 'Entrando...'))}`;
+    }
+    const { session, profile, error } = await CofinAuth.signIn(email, senha);
+    if (error || !session) {
+      definirFeedbackAuth(traduzirErroSupabase(error, 'auth.errInvalidCredentials'), 'error');
+      return;
+    }
+
+    _cofinAuthSession = session;
+    _cofinAuthProfile = profile;
+    _cofinAuthLocalModeSession = false;
+    try { sessionStorage.removeItem(obterChaveModoLocalAuth()); } catch (e) {}
+
+    atualizarUISidebarAuth();
+    await carregarWorkspacesEConvites({ silencioso: true });
+    fecharTelaAuth();
+    const nome = (profile && profile.name) || email.split('@')[0];
+    toast(tr('auth.successLogin', 'Bem-vindo(a), {name}!', { name: nome }), 'ok');
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroSupabase(err), 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = labelOriginal;
+    }
+  }
+}
+
+async function submeterCadastroSupabase(ev) {
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+  definirFeedbackAuth('', 'error', 'auth-feedback');
+
+  const nomeEl = document.getElementById('auth-signup-name');
+  const emailEl = document.getElementById('auth-signup-email');
+  const passEl = document.getElementById('auth-signup-password');
+  const confirmEl = document.getElementById('auth-signup-confirm');
+  const btn = document.getElementById('auth-btn-signup');
+
+  const nome = nomeEl ? nomeEl.value.trim() : '';
+  const email = emailEl ? emailEl.value.trim() : '';
+  const senha = passEl ? passEl.value : '';
+  const confirmar = confirmEl ? confirmEl.value : '';
+
+  if (!nome || !email || !senha || !confirmar) {
+    definirFeedbackAuth(tr('auth.errFillAll', 'Preencha todos os campos obrigatórios.'), 'error');
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    definirFeedbackAuth(tr('auth.errInvalidEmail', 'Informe um e-mail válido.'), 'error');
+    return;
+  }
+  if (senha.length < 6) {
+    definirFeedbackAuth(tr('auth.errPasswordShort', 'A senha deve ter pelo menos 6 caracteres.'), 'error');
+    return;
+  }
+  if (senha !== confirmar) {
+    definirFeedbackAuth(tr('auth.errPasswordMismatch', 'As senhas não conferem.'), 'error');
+    return;
+  }
+  if (typeof CofinAuth === 'undefined') {
+    definirFeedbackAuth(tr('auth.errNotConfigured', 'Supabase não configurado no .env. Continue no modo local.'), 'error');
+    return;
+  }
+
+  const labelOriginal = btn ? btn.innerHTML : '';
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> ${escHtml(tr('auth.loadingSignUp', 'Criando conta...'))}`;
+    }
+    const { session, profile, needsEmailConfirmation, error } = await CofinAuth.signUp(nome, email, senha);
+    if (error) {
+      definirFeedbackAuth(traduzirErroSupabase(error), 'error');
+      return;
+    }
+
+    if (needsEmailConfirmation || !session) {
+      alternarAbaAuth('login');
+      const loginEmail = document.getElementById('auth-login-email');
+      if (loginEmail) loginEmail.value = email;
+      definirFeedbackAuth(
+        tr('auth.successSignUpConfirmEmail', 'Conta criada! Verifique seu e-mail para confirmar o cadastro e depois faça login.'),
+        'success'
+      );
+      return;
+    }
+
+    _cofinAuthSession = session;
+    _cofinAuthProfile = profile || { id: session.user.id, email, name: nome };
+    _cofinAuthLocalModeSession = false;
+    try { sessionStorage.removeItem(obterChaveModoLocalAuth()); } catch (e) {}
+
+    atualizarUISidebarAuth();
+    await carregarWorkspacesEConvites({ silencioso: true });
+    fecharTelaAuth();
+    toast(tr('auth.successSignUp', 'Conta criada com sucesso! Bem-vindo(a), {name}!', { name: _cofinAuthProfile.name || nome }), 'ok');
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroSupabase(err), 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = labelOriginal;
+    }
+  }
+}
+
+function clicarAlterarSenhaMenu(ev) {
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+  const btn = document.getElementById('btn-prefs-alterar-senha');
+  if (!usuarioEstaLogadoSupabase() || (btn && btn.getAttribute('data-disabled') === 'true')) {
+    return;
+  }
+  abrirModalAlterarSenha();
+}
+
+function abrirModalAlterarSenha() {
+  fecharMenuPreferenciasSidebar();
+  if (!usuarioEstaLogadoSupabase()) return;
+  const novaEl = document.getElementById('alterar-senha-nova');
+  const confEl = document.getElementById('alterar-senha-confirmar');
+  if (novaEl) novaEl.value = '';
+  if (confEl) confEl.value = '';
+  definirFeedbackAuth('', 'error', 'alterar-senha-feedback');
+  abrirModal('modal-alterar-senha');
+  setTimeout(() => { try { if (novaEl) novaEl.focus(); } catch (e) {} }, 60);
+}
+
+async function submeterAlterarSenha(ev) {
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+  definirFeedbackAuth('', 'error', 'alterar-senha-feedback');
+
+  const novaEl = document.getElementById('alterar-senha-nova');
+  const confEl = document.getElementById('alterar-senha-confirmar');
+  const btn = document.getElementById('btn-salvar-nova-senha');
+  const nova = novaEl ? novaEl.value : '';
+  const confirmar = confEl ? confEl.value : '';
+
+  if (nova.length < 6) {
+    definirFeedbackAuth(tr('auth.errPasswordShort', 'A senha deve ter pelo menos 6 caracteres.'), 'error', 'alterar-senha-feedback');
+    return;
+  }
+  if (nova !== confirmar) {
+    definirFeedbackAuth(tr('auth.errPasswordMismatch', 'As senhas não conferem.'), 'error', 'alterar-senha-feedback');
+    return;
+  }
+  if (typeof CofinAuth === 'undefined' || !usuarioEstaLogadoSupabase()) {
+    definirFeedbackAuth(tr('auth.errPasswordUpdate', 'Não foi possível alterar a senha.'), 'error', 'alterar-senha-feedback');
+    return;
+  }
+
+  const labelOriginal = btn ? btn.innerHTML : '';
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> ${escHtml(tr('auth.savingPassword', 'Salvando...'))}`;
+    }
+    const { error } = await CofinAuth.updatePassword(nova);
+    if (error) {
+      const msgErro = traduzirErroSupabase(error, 'auth.errPasswordUpdate');
+      definirFeedbackAuth(msgErro, 'error', 'alterar-senha-feedback');
+      toast(msgErro, 'err');
+      return;
+    }
+    if (novaEl) novaEl.value = '';
+    if (confEl) confEl.value = '';
+    fecharModal('modal-alterar-senha');
+    toast(tr('auth.successPasswordUpdated', 'Senha alterada com sucesso!'), 'ok');
+  } catch (err) {
+    const msgErro = traduzirErroSupabase(err, 'auth.errPasswordUpdate');
+    definirFeedbackAuth(msgErro, 'error', 'alterar-senha-feedback');
+    toast(msgErro, 'err');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = labelOriginal;
+    }
+  }
+}
+
+async function sairContaSupabase() {
+  fecharMenuPreferenciasSidebar();
+  if (typeof CofinDB !== 'undefined') {
+    CofinDB.cancelPendingWorkspaceSync();
+    CofinDB.unsubscribeWorkspaceRealtime();
+  }
+  try {
+    if (typeof CofinAuth !== 'undefined') {
+      await CofinAuth.signOut();
+    }
+  } catch (e) {}
+  _cofinAuthSession = null;
+  _cofinAuthProfile = null;
+  _cofinAuthLocalModeSession = false;
+  _cofinWorkspaces = [];
+  _cofinActiveWorkspaceId = null;
+  _cofinWorkspaceCarregadoId = null;
+  _cofinPrefsUsuarioCarregadas = false;
+  _cofinLastPrefsHash = '';
+  _cofinPendingInvites = [];
+  _cofinWsGerenciandoMembers = [];
+  _cofinWsGerenciandoInvites = [];
+  _cofinWorkspaceMembers = [];
+  _cofinWorkspaceSplits = [];
+  if (STATE) STATE.transactionSplits = [];
+  _cofinBannerMigracaoDispensado = false;
+  try { sessionStorage.removeItem(obterChaveModoLocalAuth()); } catch (e) {}
+  // Restaura o histórico local original intocado para o modo offline
+  await carregarDados();
+  atualizarUISidebarAuth();
+  renderMenuWorkspacesSidebar();
+  atualizarUIMigracaoNuvem();
+  reRenderizarTelaAtivaCofin();
+  toast(tr('auth.successSignOut', 'Sessão encerrada.'), 'info');
+  abrirTelaAuth('login');
+}
+
+async function inicializarAutenticacaoSupabase() {
+  try {
+    _cofinAuthLocalModeSession = sessionStorage.getItem(obterChaveModoLocalAuth()) === '1';
+  } catch (e) {
+    _cofinAuthLocalModeSession = false;
+  }
+
+  atualizarUISidebarAuth();
+
+  if (typeof CofinAuth === 'undefined' || typeof CofinAuth.init !== 'function') {
+    _cofinAuthConfigured = false;
+    return;
+  }
+
+  try {
+    const res = await CofinAuth.init();
+    _cofinAuthConfigured = Boolean(res && res.configured);
+    _cofinAuthSession = (res && res.session) || null;
+    _cofinAuthProfile = (res && res.profile) || null;
+
+    if (typeof _cofinAuthListenerUnsub === 'function') {
+      try { _cofinAuthListenerUnsub(); } catch (e) {}
+    }
+    _cofinAuthListenerUnsub = CofinAuth.onAuthStateChange((event, session, profile) => {
+      _cofinAuthSession = session || null;
+      _cofinAuthProfile = profile || null;
+      if (!_cofinAuthSession) {
+        _cofinWorkspaces = [];
+        _cofinActiveWorkspaceId = null;
+        _cofinPendingInvites = [];
+      }
+      atualizarUISidebarAuth();
+      renderMenuWorkspacesSidebar();
+      if (event === 'PASSWORD_RECOVERY' && _cofinAuthSession) {
+        fecharTelaAuth();
+        abrirModalAlterarSenha();
+      } else if (event === 'SIGNED_IN' && _cofinAuthSession) {
+        fecharTelaAuth();
+        carregarWorkspacesEConvites({ silencioso: true }).catch(() => {});
+      }
+    });
+
+    atualizarUISidebarAuth();
+
+    if (_cofinAuthSession && _cofinAuthSession.user) {
+      fecharTelaAuth();
+      await carregarWorkspacesEConvites({ silencioso: true });
+    } else if (_cofinAuthConfigured && !_cofinAuthLocalModeSession) {
+      abrirTelaAuth('login');
+    }
+  } catch (err) {
+    console.warn('[Auth] Inicialização graciosa em modo local:', err && err.message ? err.message : err);
+    _cofinAuthConfigured = false;
+    atualizarUISidebarAuth();
+  }
+}
+
+/* ================= WORKSPACES E CONVITES POR E-MAIL (FASE 3 — SUPABASE) ================= */
+var _cofinWorkspaces = [];
+var _cofinActiveWorkspaceId = null;
+var _cofinPendingInvites = [];
+var _cofinWsGerenciandoMembers = [];
+var _cofinWsGerenciandoInvites = [];
+var _cofinWsCarregando = false;
+
+function obterSvgWorkspaceHome(size = 14) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
+}
+
+function obterSvgWorkspaceUsers(size = 14) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+}
+
+function obterWorkspaceAtivo() {
+  if (!Array.isArray(_cofinWorkspaces) || _cofinWorkspaces.length === 0) return null;
+  if (_cofinActiveWorkspaceId) {
+    const found = _cofinWorkspaces.find((w) => w.id === _cofinActiveWorkspaceId);
+    if (found) return found;
+  }
+  return _cofinWorkspaces.find((w) => w.kind === 'personal') || _cofinWorkspaces[0] || null;
+}
+
+function obterNomeExibicaoWorkspace(ws) {
+  if (!ws) return tr('workspaces.personal', 'Pessoal');
+  const raw = String(ws.name || '').trim();
+  if (ws.kind === 'personal' && (!raw || raw.toLowerCase() === 'pessoal' || raw.toLowerCase() === 'personal')) {
+    return tr('workspaces.personal', 'Pessoal');
+  }
+  return raw || tr('workspaces.personal', 'Pessoal');
+}
+
+function obterRotuloPapelWorkspace(role) {
+  return role === 'owner'
+    ? tr('workspaces.roleOwner', 'Dono')
+    : tr('workspaces.roleMember', 'Membro');
+}
+
+function traduzirErroWorkspace(err, fallbackKey = 'workspaces.errGeneric') {
+  const raw = (err && (err.message || err.error_description)) ? String(err.message || err.error_description) : '';
+  const low = raw.toLowerCase();
+  if (raw === 'WORKSPACE_NAME_REQUIRED') return tr('workspaces.errNameRequired', 'Informe um nome para o grupo.');
+  if (raw === 'INVALID_EMAIL') return tr('workspaces.errInvalidEmail', 'Informe um e-mail válido.');
+  if (raw === 'INVITE_SELF_ERROR') return tr('workspaces.errInviteSelf', 'Você já faz parte deste grupo.');
+  if (raw === 'INVITE_ALREADY_PENDING' || low.includes('duplicate key') || low.includes('unique constraint')) {
+    return tr('workspaces.errInviteAlreadyPending', 'Já existe um convite pendente para este e-mail.');
+  }
+  if (raw === 'SUPABASE_NOT_CONFIGURED') {
+    return tr('auth.errNotConfigured', 'Supabase não configurado no .env. Continue no modo local.');
+  }
+  return raw || tr(fallbackKey, 'Não foi possível concluir a ação no workspace.');
+}
+
+async function carregarWorkspacesEConvites(opcoes = {}) {
+  if (!usuarioEstaLogadoSupabase() || typeof CofinWorkspaces === 'undefined') {
+    _cofinWorkspaces = [];
+    _cofinActiveWorkspaceId = null;
+    _cofinWorkspaceCarregadoId = null;
+    _cofinPendingInvites = [];
+    atualizarUISidebarAuth();
+    renderMenuWorkspacesSidebar();
+    atualizarUIMigracaoNuvem();
+    return;
+  }
+  if (_cofinWsCarregando && opcoes.silencioso) return;
+  _cofinWsCarregando = true;
+  try {
+    inicializarListenerStatusSyncSupabase();
+    const [wsRes, invRes] = await Promise.all([
+      CofinWorkspaces.listWorkspaces(),
+      CofinWorkspaces.listMyPendingInvitations()
+    ]);
+
+    if (!wsRes.error) {
+      _cofinWorkspaces = Array.isArray(wsRes.workspaces) ? wsRes.workspaces : [];
+      _cofinActiveWorkspaceId = wsRes.activeWorkspaceId || null;
+    }
+    if (!invRes.error) {
+      _cofinPendingInvites = Array.isArray(invRes.invitations) ? invRes.invitations : [];
+    }
+
+    atualizarUISidebarAuth();
+    renderMenuWorkspacesSidebar();
+
+    if (!_cofinPrefsUsuarioCarregadas) {
+      await carregarPreferenciasUsuarioSupabase();
+    }
+
+    if (_cofinActiveWorkspaceId && (_cofinWorkspaceCarregadoId !== _cofinActiveWorkspaceId || opcoes.forcarRecargaDados)) {
+      await ativarDadosDoWorkspace(_cofinActiveWorkspaceId, { silencioso: Boolean(opcoes.silencioso) });
+    } else {
+      atualizarUIMigracaoNuvem();
+    }
+  } catch (err) {
+    if (!opcoes.silencioso) {
+      toast(traduzirErroWorkspace(err, 'workspaces.errGeneric'), 'err');
+    }
+  } finally {
+    _cofinWsCarregando = false;
+  }
+}
+
+function renderMenuWorkspacesSidebar() {
+  const section = document.getElementById('sb-ws-section');
+  const listEl = document.getElementById('sb-ws-list');
+  const invitesBox = document.getElementById('sb-ws-invites-box');
+  const invitesList = document.getElementById('sb-ws-invites-list');
+  const inviteCountEl = document.getElementById('sb-ws-invite-count');
+  const badgeEl = document.getElementById('sb-invite-badge');
+
+  const logado = usuarioEstaLogadoSupabase();
+  if (!logado) {
+    if (section) section.style.display = 'none';
+    if (badgeEl) badgeEl.style.display = 'none';
+    return;
+  }
+  if (section) section.style.display = '';
+
+  const convites = Array.isArray(_cofinPendingInvites) ? _cofinPendingInvites : [];
+  if (badgeEl) {
+    if (convites.length > 0) {
+      badgeEl.textContent = convites.length > 9 ? '9+' : String(convites.length);
+      badgeEl.style.display = 'inline-flex';
+    } else {
+      badgeEl.style.display = 'none';
+    }
+  }
+
+  if (invitesBox && invitesList) {
+    if (convites.length > 0) {
+      invitesBox.style.display = '';
+      if (inviteCountEl) inviteCountEl.textContent = String(convites.length);
+      invitesList.innerHTML = convites.map((inv) => {
+        const wsName = inv.workspace_name
+          ? String(inv.workspace_name)
+          : tr('workspaces.inviteFromGroup', 'Convite para grupo');
+        const idEsc = escHtml(inv.id);
+        return `
+          <div class="sb-ws-invite-card" data-invite-id="${idEsc}">
+            <div class="sb-ws-invite-name" title="${escHtml(wsName)}">${escHtml(wsName)}</div>
+            <div class="sb-ws-invite-actions">
+              <button type="button" class="sb-ws-invite-btn is-accept" onclick="aceitarConviteWorkspace('${idEsc}', this)">${escHtml(tr('workspaces.accept', 'Aceitar'))}</button>
+              <button type="button" class="sb-ws-invite-btn" onclick="recusarConviteWorkspace('${idEsc}', this)">${escHtml(tr('workspaces.decline', 'Recusar'))}</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      invitesBox.style.display = 'none';
+      invitesList.innerHTML = '';
+    }
+  }
+
+  if (listEl) {
+    const lista = Array.isArray(_cofinWorkspaces) ? _cofinWorkspaces : [];
+    const wsAtivo = obterWorkspaceAtivo();
+    const activeId = wsAtivo ? wsAtivo.id : _cofinActiveWorkspaceId;
+    if (lista.length === 0) {
+      listEl.innerHTML = `<div class="ws-empty-state" style="margin:2px 4px">${escHtml(tr('workspaces.loading', 'Carregando...'))}</div>`;
+    } else {
+      listEl.innerHTML = lista.map((ws) => {
+        const ativo = ws.id === activeId;
+        const nomeExib = obterNomeExibicaoWorkspace(ws);
+        const papel = obterRotuloPapelWorkspace(ws.role);
+        const icone = ws.kind === 'shared' ? obterSvgWorkspaceUsers(13) : obterSvgWorkspaceHome(13);
+        const idEsc = escHtml(ws.id);
+        return `
+          <button type="button" class="sb-ws-item ${ativo ? 'active' : ''}" role="menuitemradio" aria-checked="${ativo ? 'true' : 'false'}" onclick="selecionarWorkspaceAtivo('${idEsc}')">
+            <span class="sb-ws-item-left">
+              <span class="sb-ws-icon" aria-hidden="true">${icone}</span>
+              <span class="sb-ws-name" title="${escHtml(nomeExib)}">${escHtml(nomeExib)}</span>
+            </span>
+            <span class="sb-ws-item-right">
+              <span class="sb-ws-role-pill">${escHtml(papel)}</span>
+              ${ativo ? '<span class="sb-ws-check" aria-hidden="true">✓</span>' : ''}
+            </span>
+          </button>
+        `;
+      }).join('');
+    }
+  }
+}
+
+async function selecionarWorkspaceAtivo(workspaceId) {
+  if (!workspaceId || !usuarioEstaLogadoSupabase() || typeof CofinWorkspaces === 'undefined') return;
+  const alvo = _cofinWorkspaces.find((w) => w.id === workspaceId);
+  if (!alvo) return;
+
+  if (_cofinActiveWorkspaceId === workspaceId) {
+    fecharMenuPreferenciasSidebar();
+    return;
+  }
+
+  const prevId = _cofinActiveWorkspaceId;
+  _cofinActiveWorkspaceId = workspaceId;
+  atualizarUISidebarAuth();
+  renderMenuWorkspacesSidebar();
+  fecharMenuPreferenciasSidebar();
+
+  const { error } = await CofinWorkspaces.setActiveWorkspace(workspaceId);
+  if (error) {
+    _cofinActiveWorkspaceId = prevId;
+    atualizarUISidebarAuth();
+    renderMenuWorkspacesSidebar();
+    toast(traduzirErroWorkspace(error, 'workspaces.errSwitch'), 'err');
+    return;
+  }
+
+  await ativarDadosDoWorkspace(workspaceId, { silencioso: false });
+
+  toast(tr('workspaces.switchedToast', 'Workspace ativo alterado para "{name}".', {
+    name: obterNomeExibicaoWorkspace(alvo)
+  }), 'ok');
+}
+
+async function aceitarConviteWorkspace(invitationId, btnEl) {
+  if (!invitationId || typeof CofinWorkspaces === 'undefined') return;
+  const card = btnEl && btnEl.closest ? btnEl.closest('.sb-ws-invite-card') : null;
+  const botoes = card ? Array.from(card.querySelectorAll('button')) : [];
+  botoes.forEach((b) => { b.disabled = true; });
+
+  const conviteAtual = _cofinPendingInvites.find((c) => c.id === invitationId) || null;
+  try {
+    const { data, error } = await CofinWorkspaces.acceptInvitation(invitationId);
+    if (error) {
+      toast(traduzirErroWorkspace(error, 'workspaces.errAcceptInvite'), 'err');
+      botoes.forEach((b) => { b.disabled = false; });
+      return;
+    }
+
+    const targetWsId = (data && typeof data === 'object' && data.workspace_id)
+      || (typeof data === 'string' && data)
+      || (conviteAtual && conviteAtual.workspace_id)
+      || null;
+
+    await carregarWorkspacesEConvites({ silencioso: false });
+
+    if (targetWsId && _cofinWorkspaces.some((w) => w.id === targetWsId)) {
+      _cofinActiveWorkspaceId = targetWsId;
+      await CofinWorkspaces.setActiveWorkspace(targetWsId);
+      atualizarUISidebarAuth();
+      renderMenuWorkspacesSidebar();
+      await ativarDadosDoWorkspace(targetWsId, { silencioso: true });
+    }
+
+    fecharMenuPreferenciasSidebar();
+    toast(tr('workspaces.inviteAcceptedToast', 'Convite aceito! Alternando para o grupo.'), 'ok');
+  } catch (err) {
+    toast(traduzirErroWorkspace(err, 'workspaces.errAcceptInvite'), 'err');
+    botoes.forEach((b) => { b.disabled = false; });
+  }
+}
+
+async function recusarConviteWorkspace(invitationId, btnEl) {
+  if (!invitationId || typeof CofinWorkspaces === 'undefined') return;
+  const card = btnEl && btnEl.closest ? btnEl.closest('.sb-ws-invite-card') : null;
+  const botoes = card ? Array.from(card.querySelectorAll('button')) : [];
+  botoes.forEach((b) => { b.disabled = true; });
+
+  try {
+    const { error } = await CofinWorkspaces.declineInvitation(invitationId);
+    if (error) {
+      toast(traduzirErroWorkspace(error, 'workspaces.errDeclineInvite'), 'err');
+      botoes.forEach((b) => { b.disabled = false; });
+      return;
+    }
+
+    _cofinPendingInvites = _cofinPendingInvites.filter((c) => c.id !== invitationId);
+    atualizarUISidebarAuth();
+    renderMenuWorkspacesSidebar();
+    toast(tr('workspaces.inviteDeclinedToast', 'Convite recusado.'), 'info');
+  } catch (err) {
+    toast(traduzirErroWorkspace(err, 'workspaces.errDeclineInvite'), 'err');
+    botoes.forEach((b) => { b.disabled = false; });
+  }
+}
+
+/* ================= MODAL + NOVO GRUPO ================= */
+function abrirModalNovoWorkspace() {
+  fecharMenuPreferenciasSidebar();
+  if (!usuarioEstaLogadoSupabase()) return;
+  const nomeEl = document.getElementById('novo-ws-nome');
+  const emailEl = document.getElementById('novo-ws-email');
+  if (nomeEl) nomeEl.value = '';
+  if (emailEl) emailEl.value = '';
+  definirFeedbackAuth('', 'error', 'novo-ws-feedback');
+  abrirModal('modal-novo-workspace');
+  setTimeout(() => { try { if (nomeEl) nomeEl.focus(); } catch (e) {} }, 60);
+}
+
+async function submeterNovoWorkspace(ev) {
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+  definirFeedbackAuth('', 'error', 'novo-ws-feedback');
+
+  const nomeEl = document.getElementById('novo-ws-nome');
+  const emailEl = document.getElementById('novo-ws-email');
+  const btn = document.getElementById('btn-confirmar-novo-ws');
+
+  const nome = nomeEl ? nomeEl.value.trim() : '';
+  const email = emailEl ? emailEl.value.trim().toLowerCase() : '';
+
+  if (!nome) {
+    definirFeedbackAuth(tr('workspaces.errNameRequired', 'Informe um nome para o grupo.'), 'error', 'novo-ws-feedback');
+    return;
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    definirFeedbackAuth(tr('workspaces.errInvalidEmail', 'Informe um e-mail válido.'), 'error', 'novo-ws-feedback');
+    return;
+  }
+  if (typeof CofinWorkspaces === 'undefined') {
+    definirFeedbackAuth(tr('auth.errNotConfigured', 'Supabase não configurado no .env. Continue no modo local.'), 'error', 'novo-ws-feedback');
+    return;
+  }
+
+  const labelOriginal = btn ? btn.innerHTML : '';
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> ${escHtml(tr('workspaces.creatingGroup', 'Criando...'))}`;
+    }
+
+    const { workspace, error } = await CofinWorkspaces.createWorkspace(nome);
+    if (error || !workspace) {
+      definirFeedbackAuth(traduzirErroWorkspace(error, 'workspaces.errCreate'), 'error', 'novo-ws-feedback');
+      return;
+    }
+
+    await CofinWorkspaces.setActiveWorkspace(workspace.id);
+
+    let conviteErro = null;
+    if (email) {
+      const invRes = await CofinWorkspaces.inviteByEmail(workspace.id, email);
+      if (invRes && invRes.error) {
+        conviteErro = invRes.error;
+      }
+    }
+
+    _cofinActiveWorkspaceId = workspace.id;
+    await carregarWorkspacesEConvites({ silencioso: true });
+    if (_cofinWorkspaces.some((w) => w.id === workspace.id)) {
+      _cofinActiveWorkspaceId = workspace.id;
+      atualizarUISidebarAuth();
+      renderMenuWorkspacesSidebar();
+      if (_cofinWorkspaceCarregadoId !== workspace.id) {
+        await ativarDadosDoWorkspace(workspace.id, { silencioso: true });
+      }
+    }
+
+    fecharModal('modal-novo-workspace');
+
+    if (email && !conviteErro) {
+      toast(tr('workspaces.createdAndInvitedToast', 'Grupo "{name}" criado e convite enviado para {email}!', {
+        name: workspace.name,
+        email
+      }), 'ok');
+    } else if (email && conviteErro) {
+      toast(tr('workspaces.createdInviteFailedToast', 'Grupo "{name}" criado, mas o convite falhou: {reason}', {
+        name: workspace.name,
+        reason: traduzirErroWorkspace(conviteErro, 'workspaces.errSendInvite')
+      }), 'warn');
+    } else {
+      toast(tr('workspaces.createdToast', 'Grupo "{name}" criado com sucesso!', { name: workspace.name }), 'ok');
+    }
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroWorkspace(err, 'workspaces.errCreate'), 'error', 'novo-ws-feedback');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = labelOriginal;
+    }
+  }
+}
+
+/* ================= MODAL GERENCIAR GRUPO ================= */
+async function abrirModalGerenciarWorkspace() {
+  fecharMenuPreferenciasSidebar();
+  if (!usuarioEstaLogadoSupabase() || typeof CofinWorkspaces === 'undefined') return;
+
+  if (!_cofinWorkspaces.length) {
+    await carregarWorkspacesEConvites({ silencioso: true });
+  }
+  const ws = obterWorkspaceAtivo();
+  if (!ws) return;
+
+  definirFeedbackAuth('', 'error', 'gerenciar-ws-feedback');
+  const invInput = document.getElementById('gerenciar-ws-invite-email');
+  if (invInput) invInput.value = '';
+
+  _cofinWsGerenciandoMembers = [];
+  _cofinWsGerenciandoInvites = [];
+  abrirModal('modal-gerenciar-workspace');
+  renderModalGerenciarWorkspace(true);
+
+  await recarregarDadosModalGerenciarWorkspace(ws);
+}
+
+async function recarregarDadosModalGerenciarWorkspace(ws) {
+  if (!ws || typeof CofinWorkspaces === 'undefined') return;
+  try {
+    const ehOwnerShared = ws.kind === 'shared' && ws.role === 'owner';
+    const [memRes, invRes] = await Promise.all([
+      CofinWorkspaces.listMembers(ws.id),
+      ehOwnerShared ? CofinWorkspaces.listWorkspaceInvitations(ws.id) : Promise.resolve({ invitations: [], error: null })
+    ]);
+
+    _cofinWsGerenciandoMembers = (!memRes.error && Array.isArray(memRes.members)) ? memRes.members : [];
+    _cofinWsGerenciandoInvites = (!invRes.error && Array.isArray(invRes.invitations)) ? invRes.invitations : [];
+
+    if (memRes.error) {
+      definirFeedbackAuth(traduzirErroWorkspace(memRes.error, 'workspaces.errGeneric'), 'error', 'gerenciar-ws-feedback');
+    }
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroWorkspace(err, 'workspaces.errGeneric'), 'error', 'gerenciar-ws-feedback');
+  }
+  renderModalGerenciarWorkspace(false);
+}
+
+function renderModalGerenciarWorkspace(carregando = false) {
+  const ws = obterWorkspaceAtivo();
+  if (!ws) return;
+
+  const myUserId = (_cofinAuthSession && _cofinAuthSession.user) ? _cofinAuthSession.user.id : null;
+  const ehShared = ws.kind === 'shared';
+  const ehOwner = ws.role === 'owner';
+  const nomeExib = obterNomeExibicaoWorkspace(ws);
+
+  const iconEl = document.getElementById('gerenciar-ws-icon');
+  const tituloEl = document.getElementById('gerenciar-ws-titulo');
+  const kindBadge = document.getElementById('gerenciar-ws-kind-badge');
+  const roleBadge = document.getElementById('gerenciar-ws-role-badge');
+  const membersCountEl = document.getElementById('gerenciar-ws-members-count');
+  const membersListEl = document.getElementById('gerenciar-ws-members-list');
+  const leaveWrap = document.getElementById('gerenciar-ws-leave-wrap');
+  const personalNotice = document.getElementById('gerenciar-ws-personal-notice');
+  const inviteSection = document.getElementById('gerenciar-ws-invite-section');
+  const sentInvitesEl = document.getElementById('gerenciar-ws-sent-invites-list');
+  const ownerZone = document.getElementById('gerenciar-ws-owner-zone');
+  const renameInput = document.getElementById('gerenciar-ws-rename-input');
+
+  if (iconEl) iconEl.innerHTML = ehShared ? obterSvgWorkspaceUsers(16) : obterSvgWorkspaceHome(16);
+  if (tituloEl) tituloEl.textContent = nomeExib;
+  if (kindBadge) {
+    kindBadge.textContent = ehShared
+      ? tr('workspaces.shared', 'Compartilhado')
+      : tr('workspaces.personal', 'Pessoal');
+  }
+  if (roleBadge) roleBadge.textContent = obterRotuloPapelWorkspace(ws.role);
+  const btnAcertosManage = document.getElementById('btn-gerenciar-abrir-acertos');
+  if (btnAcertosManage) btnAcertosManage.style.display = ehShared ? 'inline-flex' : 'none';
+
+  if (membersListEl) {
+    if (carregando) {
+      if (membersCountEl) membersCountEl.textContent = '…';
+      membersListEl.innerHTML = `<div class="ws-empty-state">${escHtml(tr('workspaces.loading', 'Carregando...'))}</div>`;
+    } else {
+      const membros = Array.isArray(_cofinWsGerenciandoMembers) ? _cofinWsGerenciandoMembers : [];
+      if (membersCountEl) membersCountEl.textContent = String(membros.length);
+      membersListEl.innerHTML = membros.map((m) => {
+        const ehVoce = Boolean(myUserId && m.user_id === myUserId);
+        const nomeMembro = m.name || (m.email ? m.email.split('@')[0] : 'Usuário');
+        const iniciais = extrairIniciaisUsuario(nomeMembro, m.email);
+        const podeRemover = ehShared && ehOwner && !ehVoce;
+        const uidEsc = escHtml(m.user_id);
+        const nomeJs = escHtml(nomeMembro).replace(/'/g, '&#39;');
+        return `
+          <div class="ws-member-row">
+            <div class="ws-member-left">
+              <span class="ws-member-avatar">${escHtml(iniciais)}</span>
+              <div class="ws-member-meta">
+                <div class="ws-member-name">
+                  <span class="ws-member-name-text" title="${escHtml(nomeMembro)}">${escHtml(nomeMembro)}</span>
+                  ${ehVoce ? `<span class="ws-member-you">${escHtml(tr('workspaces.youTag', 'Você'))}</span>` : ''}
+                </div>
+                <div class="ws-member-email" title="${escHtml(m.email || '')}">${escHtml(m.email || '')}</div>
+              </div>
+            </div>
+            <div class="ws-member-right">
+              <span class="sb-ws-role-pill">${escHtml(obterRotuloPapelWorkspace(m.role))}</span>
+              ${podeRemover ? `<button type="button" class="btn btn-danger btn-sm" onclick="removerMembroWorkspace('${uidEsc}', '${nomeJs}')">${escHtml(tr('workspaces.removeMember', 'Remover'))}</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  if (leaveWrap) leaveWrap.style.display = (ehShared && !ehOwner) ? 'flex' : 'none';
+  if (personalNotice) personalNotice.style.display = !ehShared ? 'flex' : 'none';
+  if (inviteSection) inviteSection.style.display = (ehShared && ehOwner) ? 'flex' : 'none';
+  if (ownerZone) ownerZone.style.display = (ehShared && ehOwner) ? 'flex' : 'none';
+
+  if (renameInput && ehShared && ehOwner) {
+    renameInput.value = ws.name || '';
+  }
+
+  if (sentInvitesEl && ehShared && ehOwner) {
+    if (carregando) {
+      sentInvitesEl.innerHTML = `<div class="ws-empty-state">${escHtml(tr('workspaces.loading', 'Carregando...'))}</div>`;
+    } else {
+      const enviados = Array.isArray(_cofinWsGerenciandoInvites) ? _cofinWsGerenciandoInvites : [];
+      if (enviados.length === 0) {
+        sentInvitesEl.innerHTML = `<div class="ws-empty-state">${escHtml(tr('workspaces.noPendingInvites', 'Nenhum convite pendente no momento.'))}</div>`;
+      } else {
+        sentInvitesEl.innerHTML = enviados.map((inv) => {
+          const idEsc = escHtml(inv.id);
+          return `
+            <div class="ws-sent-invite-row">
+              <div class="ws-member-email" style="color:var(--text);font-weight:500" title="${escHtml(inv.email || '')}">${escHtml(inv.email || '')}</div>
+              <button type="button" class="btn btn-sm" onclick="cancelarConviteEnviadoWorkspace('${idEsc}')">${escHtml(tr('workspaces.cancelInvite', 'Cancelar convite'))}</button>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+  }
+}
+
+async function submeterConviteWorkspace(ev) {
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+  definirFeedbackAuth('', 'error', 'gerenciar-ws-feedback');
+
+  const ws = obterWorkspaceAtivo();
+  if (!ws || ws.kind !== 'shared' || ws.role !== 'owner' || typeof CofinWorkspaces === 'undefined') return;
+
+  const emailEl = document.getElementById('gerenciar-ws-invite-email');
+  const btn = document.getElementById('btn-ws-enviar-convite');
+  const email = emailEl ? emailEl.value.trim().toLowerCase() : '';
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    definirFeedbackAuth(tr('workspaces.errInvalidEmail', 'Informe um e-mail válido.'), 'error', 'gerenciar-ws-feedback');
+    return;
+  }
+
+  const labelOriginal = btn ? btn.innerHTML : '';
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> ${escHtml(tr('workspaces.sendingInvite', 'Enviando...'))}`;
+    }
+
+    const { error } = await CofinWorkspaces.inviteByEmail(ws.id, email);
+    if (error) {
+      definirFeedbackAuth(traduzirErroWorkspace(error, 'workspaces.errSendInvite'), 'error', 'gerenciar-ws-feedback');
+      return;
+    }
+
+    if (emailEl) emailEl.value = '';
+    toast(tr('workspaces.inviteSentToast', 'Convite enviado para {email}.', { email }), 'ok');
+    await recarregarDadosModalGerenciarWorkspace(ws);
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroWorkspace(err, 'workspaces.errSendInvite'), 'error', 'gerenciar-ws-feedback');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = labelOriginal;
+    }
+  }
+}
+
+async function cancelarConviteEnviadoWorkspace(invitationId) {
+  const ws = obterWorkspaceAtivo();
+  if (!ws || !invitationId || typeof CofinWorkspaces === 'undefined') return;
+  definirFeedbackAuth('', 'error', 'gerenciar-ws-feedback');
+
+  const { error } = await CofinWorkspaces.cancelInvitation(invitationId);
+  if (error) {
+    definirFeedbackAuth(traduzirErroWorkspace(error, 'workspaces.errCancelInvite'), 'error', 'gerenciar-ws-feedback');
+    return;
+  }
+
+  toast(tr('workspaces.inviteCancelledToast', 'Convite cancelado.'), 'info');
+  await recarregarDadosModalGerenciarWorkspace(ws);
+}
+
+async function removerMembroWorkspace(userId, nomeMembro) {
+  const ws = obterWorkspaceAtivo();
+  if (!ws || !userId || ws.kind !== 'shared' || ws.role !== 'owner' || typeof CofinWorkspaces === 'undefined') return;
+  definirFeedbackAuth('', 'error', 'gerenciar-ws-feedback');
+
+  const msg = tr('workspaces.confirmRemoveMember', 'Deseja remover {name} deste grupo?', { name: nomeMembro || '' });
+  const confirmado = await cofinConfirm({
+    title: tr('workspaces.removeMember', 'Remover'),
+    message: msg,
+    confirmText: tr('workspaces.removeMember', 'Remover'),
+    variant: 'danger'
+  });
+  if (!confirmado) return;
+
+  const { error } = await CofinWorkspaces.removeMember(ws.id, userId);
+  if (error) {
+    definirFeedbackAuth(traduzirErroWorkspace(error, 'workspaces.errRemoveMember'), 'error', 'gerenciar-ws-feedback');
+    return;
+  }
+
+  toast(tr('workspaces.memberRemovedToast', 'Membro removido do grupo.'), 'ok');
+  await recarregarDadosModalGerenciarWorkspace(ws);
+}
+
+async function sairDoWorkspaceAtual() {
+  const ws = obterWorkspaceAtivo();
+  const myUserId = (_cofinAuthSession && _cofinAuthSession.user) ? _cofinAuthSession.user.id : null;
+  if (!ws || !myUserId || ws.kind !== 'shared' || ws.role === 'owner' || typeof CofinWorkspaces === 'undefined') return;
+  definirFeedbackAuth('', 'error', 'gerenciar-ws-feedback');
+
+  const msg = tr('workspaces.confirmLeaveGroup', 'Deseja sair do grupo "{name}"?', { name: obterNomeExibicaoWorkspace(ws) });
+  const confirmado = await cofinConfirm({
+    title: tr('workspaces.leaveGroup', 'Sair do grupo'),
+    message: msg,
+    confirmText: tr('workspaces.leaveGroup', 'Sair do grupo'),
+    variant: 'danger'
+  });
+  if (!confirmado) return;
+
+  const { error } = await CofinWorkspaces.removeMember(ws.id, myUserId);
+  if (error) {
+    definirFeedbackAuth(traduzirErroWorkspace(error, 'workspaces.errLeaveGroup'), 'error', 'gerenciar-ws-feedback');
+    return;
+  }
+
+  const nomeSaiu = obterNomeExibicaoWorkspace(ws);
+  await carregarWorkspacesEConvites({ silencioso: true });
+  const wsFallback = obterWorkspaceAtivo();
+  if (wsFallback) {
+    await CofinWorkspaces.setActiveWorkspace(wsFallback.id);
+    _cofinActiveWorkspaceId = wsFallback.id;
+    atualizarUISidebarAuth();
+    renderMenuWorkspacesSidebar();
+    await ativarDadosDoWorkspace(wsFallback.id, { silencioso: true });
+  }
+
+  fecharModal('modal-gerenciar-workspace');
+  toast(tr('workspaces.leftGroupToast', 'Você saiu do grupo "{name}".', { name: nomeSaiu }), 'info');
+}
+
+async function submeterRenomearWorkspace(ev) {
+  if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+  definirFeedbackAuth('', 'error', 'gerenciar-ws-feedback');
+
+  const ws = obterWorkspaceAtivo();
+  if (!ws || ws.kind !== 'shared' || ws.role !== 'owner' || typeof CofinWorkspaces === 'undefined') return;
+
+  const inp = document.getElementById('gerenciar-ws-rename-input');
+  const btn = document.getElementById('btn-ws-salvar-nome');
+  const novoNome = inp ? inp.value.trim() : '';
+
+  if (!novoNome) {
+    definirFeedbackAuth(tr('workspaces.errNameRequired', 'Informe um nome para o grupo.'), 'error', 'gerenciar-ws-feedback');
+    return;
+  }
+
+  const labelOriginal = btn ? btn.innerHTML : '';
+  try {
+    if (btn) btn.disabled = true;
+    const { workspace, error } = await CofinWorkspaces.renameWorkspace(ws.id, novoNome);
+    if (error) {
+      definirFeedbackAuth(traduzirErroWorkspace(error, 'workspaces.errRename'), 'error', 'gerenciar-ws-feedback');
+      return;
+    }
+
+    const nomeFinal = (workspace && workspace.name) || novoNome;
+    _cofinWorkspaces = _cofinWorkspaces.map((item) => (
+      item.id === ws.id ? Object.assign({}, item, { name: nomeFinal }) : item
+    ));
+    atualizarUISidebarAuth();
+    renderMenuWorkspacesSidebar();
+    renderModalGerenciarWorkspace(false);
+    toast(tr('workspaces.renamedToast', 'Grupo renomeado para "{name}".', { name: nomeFinal }), 'ok');
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroWorkspace(err, 'workspaces.errRename'), 'error', 'gerenciar-ws-feedback');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = labelOriginal;
+    }
+  }
+}
+
+async function excluirWorkspaceAtual() {
+  const ws = obterWorkspaceAtivo();
+  if (!ws || ws.kind !== 'shared' || ws.role !== 'owner' || typeof CofinWorkspaces === 'undefined') return;
+  definirFeedbackAuth('', 'error', 'gerenciar-ws-feedback');
+
+  const nomeExib = obterNomeExibicaoWorkspace(ws);
+  const msg = tr('workspaces.confirmDeleteGroup', 'Tem certeza que deseja excluir o grupo "{name}"? Esta ação não pode ser desfeita.', { name: nomeExib });
+  const confirmado = await cofinConfirm({
+    title: tr('workspaces.deleteGroupBtn', 'Excluir grupo'),
+    message: msg,
+    confirmText: tr('workspaces.deleteGroupBtn', 'Excluir grupo'),
+    variant: 'danger'
+  });
+  if (!confirmado) return;
+
+  const { error } = await CofinWorkspaces.deleteWorkspace(ws.id);
+  if (error) {
+    definirFeedbackAuth(traduzirErroWorkspace(error, 'workspaces.errDelete'), 'error', 'gerenciar-ws-feedback');
+    return;
+  }
+
+  await carregarWorkspacesEConvites({ silencioso: true });
+  const wsFallback = obterWorkspaceAtivo();
+  if (wsFallback) {
+    await CofinWorkspaces.setActiveWorkspace(wsFallback.id);
+    _cofinActiveWorkspaceId = wsFallback.id;
+    atualizarUISidebarAuth();
+    renderMenuWorkspacesSidebar();
+    await ativarDadosDoWorkspace(wsFallback.id, { silencioso: true });
+  }
+
+  fecharModal('modal-gerenciar-workspace');
+  toast(tr('workspaces.deletedToast', 'Grupo "{name}" excluído.', { name: nomeExib }), 'info');
+}
+
+/* ================= DADOS POSTGRESQL / SUPABASE (FASE 4A — CofinDB, REALTIME & MIGRAÇÃO SEGURA) ================= */
+var _cofinWorkspaceCarregadoId = null;
+var _cofinDbSuprimirSync = false;
+var _cofinDbStatusListenerBound = false;
+var _cofinPrefsUsuarioCarregadas = false;
+var _cofinPrefsSyncTimer = null;
+var _cofinLastPrefsHash = '';
+var _cofinBannerMigracaoDispensado = false;
+var _cofinMigracaoEmAndamento = false;
+
+function modoNuvemSupabaseAtivo() {
+  return Boolean(
+    typeof usuarioEstaLogadoSupabase === 'function'
+    && usuarioEstaLogadoSupabase()
+    && _cofinActiveWorkspaceId
+    && typeof CofinDB !== 'undefined'
+  );
+}
+
+function inicializarListenerStatusSyncSupabase() {
+  if (_cofinDbStatusListenerBound || typeof CofinDB === 'undefined' || typeof CofinDB.onSyncStatusChange !== 'function') return;
+  _cofinDbStatusListenerBound = true;
+  CofinDB.onSyncStatusChange((status) => {
+    if (!modoNuvemSupabaseAtivo()) return;
+    if (status === 'saving') {
+      definirStatusSyncSidebar('busy', tr('cloudSync.saving', 'Salvando na nuvem...'), 'cloudSync.saving');
+    } else if (status === 'loading') {
+      definirStatusSyncSidebar('busy', tr('cloudSync.loading', 'Carregando workspace...'), 'cloudSync.loading');
+    } else if (status === 'synced') {
+      definirStatusSyncSidebar('ok', tr('cloudSync.synced', 'Sincronizado com o Supabase'), 'cloudSync.synced');
+    } else if (status === 'error') {
+      definirStatusSyncSidebar('warn', tr('cloudSync.error', 'Erro ao sincronizar — salvo no cache local'), 'cloudSync.error');
+    }
+  });
+}
+
+function montarPayloadPreferenciasUsuario() {
+  return {
+    theme: (STATE.config && STATE.config.temaId) || 'cofin',
+    theme_mode: (STATE.config && STATE.config.temaModo) || 'dark',
+    language: (STATE.config && STATE.config.idioma) || 'pt-BR',
+    dashboard_layout: (typeof normalizarLayoutDashboard === 'function')
+      ? normalizarLayoutDashboard()
+      : (STATE.layoutDashboard || null)
+  };
+}
+
+function agendarSyncPreferenciasUsuarioSupabase() {
+  if (!usuarioEstaLogadoSupabase() || typeof CofinDB === 'undefined' || typeof CofinDB.saveUserPreferences !== 'function') return;
+  const payload = montarPayloadPreferenciasUsuario();
+  const hash = JSON.stringify(payload);
+  if (hash === _cofinLastPrefsHash) return;
+
+  if (_cofinPrefsSyncTimer) clearTimeout(_cofinPrefsSyncTimer);
+  _cofinPrefsSyncTimer = setTimeout(async () => {
+    _cofinPrefsSyncTimer = null;
+    if (!usuarioEstaLogadoSupabase()) return;
+    const latest = montarPayloadPreferenciasUsuario();
+    const latestHash = JSON.stringify(latest);
+    if (latestHash === _cofinLastPrefsHash) return;
+    const res = await CofinDB.saveUserPreferences(latest);
+    if (!res || !res.error) {
+      _cofinLastPrefsHash = latestHash;
+    }
+  }, 600);
+}
+
+async function carregarPreferenciasUsuarioSupabase() {
+  if (!usuarioEstaLogadoSupabase() || typeof CofinDB === 'undefined' || typeof CofinDB.loadUserPreferences !== 'function') return;
+  try {
+    const { preferences, error } = await CofinDB.loadUserPreferences();
+    _cofinPrefsUsuarioCarregadas = true;
+    if (error || !preferences) return;
+
+    const prevSuppress = _cofinDbSuprimirSync;
+    _cofinDbSuprimirSync = true;
+    try {
+      if (preferences.theme || preferences.theme_mode) {
+        const temaAlvo = preferences.theme || (STATE.config && STATE.config.temaId) || 'cofin';
+        const modoAlvo = preferences.theme_mode || (STATE.config && STATE.config.temaModo) || 'dark';
+        if (typeof aplicarTemaSecuroCompleto === 'function') {
+          await aplicarTemaSecuroCompleto(temaAlvo, modoAlvo, false);
+        }
+      }
+      if (preferences.language) {
+        const langNorm = (typeof normalizarIdioma === 'function') ? normalizarIdioma(preferences.language) : preferences.language;
+        if (!STATE.config) STATE.config = {};
+        STATE.config.idioma = langNorm;
+        try { localStorage.setItem('cofin-idioma', langNorm); } catch (e) {}
+        if (typeof aplicarIdiomaInterface === 'function') aplicarIdiomaInterface(false);
+      }
+      if (preferences.dashboard_layout && typeof preferences.dashboard_layout === 'object') {
+        STATE.layoutDashboard = preferences.dashboard_layout;
+        if (typeof normalizarLayoutDashboard === 'function') normalizarLayoutDashboard();
+        if (typeof aplicarLayoutDashboard === 'function') aplicarLayoutDashboard();
+      }
+      _cofinLastPrefsHash = JSON.stringify(montarPayloadPreferenciasUsuario());
+    } finally {
+      _cofinDbSuprimirSync = prevSuppress;
+    }
+  } catch (err) {
+    console.warn('[CofinDB] Falha ao carregar preferências do usuário:', err && err.message ? err.message : err);
+  }
+}
+
+function aplicarDadosWorkspaceEmState(wsData) {
+  const prevSuppress = _cofinDbSuprimirSync;
+  _cofinDbSuprimirSync = true;
+  try {
+    const d = wsData && typeof wsData === 'object' ? wsData : {};
+    STATE.contas = Array.isArray(d.contas) ? d.contas : [];
+    STATE.cartoes = Array.isArray(d.cartoes) ? d.cartoes : [];
+    STATE.categorias = Array.isArray(d.categorias) ? d.categorias : [];
+    STATE.lancamentos = Array.isArray(d.lancamentos) ? d.lancamentos : [];
+    STATE.regrasCategoria = Array.isArray(d.regrasCategoria) ? d.regrasCategoria : [];
+    STATE.memoriaCategorias = (d.memoriaCategorias && typeof d.memoriaCategorias === 'object' && !Array.isArray(d.memoriaCategorias))
+      ? d.memoriaCategorias
+      : {};
+    STATE.titularesContas = (Array.isArray(d.titularesContas) && d.titularesContas.length > 0)
+      ? d.titularesContas
+      : [...TITULARES_CONTAS_PADRAO];
+    STATE.historicoPatrimonio = Array.isArray(d.historicoPatrimonio) ? d.historicoPatrimonio : [];
+    STATE.recorrentes = Array.isArray(d.recorrentes) ? d.recorrentes : [];
+    STATE.receitasFixas = Array.isArray(d.receitasFixas) ? d.receitasFixas : [];
+    STATE.antiMetas = Array.isArray(d.antiMetas) ? d.antiMetas : [];
+    STATE.metas = Array.isArray(d.metas) ? d.metas : [];
+    STATE.cofres = Array.isArray(d.cofres) ? d.cofres : [];
+    STATE.dividas = Array.isArray(d.dividas) ? d.dividas : [];
+    STATE.lixeira = Array.isArray(d.lixeira) ? d.lixeira : [];
+    STATE.recorrentesIgnorados = Array.isArray(d.recorrentesIgnorados) ? d.recorrentesIgnorados : [];
+    _cofinWorkspaceSplits = Array.isArray(d.transactionSplits) ? d.transactionSplits : [];
+    STATE.transactionSplits = _cofinWorkspaceSplits;
+    STATE.tombstonesCerebro = (d.tombstonesCerebro && typeof d.tombstonesCerebro === 'object')
+      ? d.tombstonesCerebro
+      : { categorias: {}, regras: {}, memoria: {} };
+
+    (STATE.contas || []).forEach((c) => { if (c && !c.tipo) c.tipo = 'conta'; });
+    normalizarHierarquiaCategorias();
+    normalizarTitularesContas();
+    sincronizarEstruturaCartoes();
+    normalizarLancamentosCartaoExistentes();
+    corrigirFaturasPresas();
+    recalcularLimitesCartoes();
+    normalizarConciliacaoLancamentos();
+    normalizarIntegridadeTransferencias();
+    normalizarRegrasCategoria();
+    if (typeof normalizarMemoriaCategorias === 'function') normalizarMemoriaCategorias();
+  } finally {
+    _cofinDbSuprimirSync = prevSuppress;
+  }
+}
+
+function reRenderizarTelaAtivaCofin() {
+  try { renderDashboard(); } catch (e) {}
+  try {
+    const pg = _paginaAtualCofin || 'dashboard';
+    if (pg === 'lancamentos' && typeof renderLancamentos === 'function') renderLancamentos();
+    else if (pg === 'cartoes' && typeof renderCartoes === 'function') renderCartoes();
+    else if (pg === 'recorrentes' && typeof renderRecorrentes === 'function') renderRecorrentes();
+    else if ((pg === 'cofres' || pg === 'metas') && typeof renderMetas === 'function') renderMetas();
+    else if (pg === 'dividas' && typeof renderDividas === 'function') renderDividas();
+    else if (pg === 'relatorios' && typeof renderRelatorios === 'function') renderRelatorios();
+    else if (pg === 'config' && typeof renderConfig === 'function') renderConfig();
+  } catch (e) {}
+  atualizarUIMigracaoNuvem();
+  if (typeof atualizarBotaoAcertosDashboard === 'function') atualizarBotaoAcertosDashboard();
+  const modalAcertos = document.getElementById('modal-acertos-grupo');
+  if (modalAcertos && modalAcertos.classList.contains('open') && typeof renderModalAcertosGrupo === 'function') {
+    renderModalAcertosGrupo();
+  }
+}
+
+async function ativarDadosDoWorkspace(workspaceId, opcoes = {}) {
+  if (!workspaceId || !usuarioEstaLogadoSupabase() || typeof CofinDB === 'undefined') return;
+
+  if (_cofinWorkspaceCarregadoId && _cofinWorkspaceCarregadoId !== workspaceId) {
+    CofinDB.cancelPendingWorkspaceSync(_cofinWorkspaceCarregadoId);
+    CofinDB.unsubscribeWorkspaceRealtime();
+  }
+
+  _cofinWorkspaceCarregadoId = workspaceId;
+
+  const wsAtual = _cofinWorkspaces.find((w) => w.id === workspaceId) || obterWorkspaceAtivo();
+  const ehShared = Boolean(wsAtual && wsAtual.kind === 'shared');
+  if (!ehShared) {
+    _cofinWorkspaceMembers = [];
+  }
+
+  // 1) Abertura instantânea via cache isolado do workspace (ou estado limpo para não misturar workspaces)
+  const cached = CofinDB.loadWorkspaceCache(workspaceId);
+  if (cached) {
+    aplicarDadosWorkspaceEmState(cached);
+    reRenderizarTelaAtivaCofin();
+  } else {
+    aplicarDadosWorkspaceEmState({
+      contas: [],
+      cartoes: [],
+      categorias: [],
+      lancamentos: [],
+      regrasCategoria: [],
+      memoriaCategorias: {},
+      transactionSplits: []
+    });
+    reRenderizarTelaAtivaCofin();
+  }
+
+  // 2) Busca dados atualizados do PostgreSQL no Supabase (e membros se for grupo compartilhado)
+  const [dataRes, memRes] = await Promise.all([
+    CofinDB.loadWorkspaceData(workspaceId),
+    (ehShared && typeof CofinWorkspaces !== 'undefined' && typeof CofinWorkspaces.listMembers === 'function')
+      ? CofinWorkspaces.listMembers(workspaceId)
+      : Promise.resolve({ members: [], error: null })
+  ]);
+  const { data, error } = dataRes;
+  if (_cofinActiveWorkspaceId !== workspaceId) return; // usuário trocou de workspace enquanto carregava
+
+  if (ehShared && memRes && !memRes.error && Array.isArray(memRes.members)) {
+    _cofinWorkspaceMembers = memRes.members;
+  }
+
+  if (error) {
+    if (!opcoes.silencioso && !cached) {
+      toast(tr('cloudSync.error', 'Erro ao sincronizar — salvo no cache local'), 'warn');
+    }
+    atualizarUIMigracaoNuvem();
+    atualizarBotaoAcertosDashboard();
+    return;
+  }
+
+  if (data) {
+    aplicarDadosWorkspaceEmState(data);
+    reRenderizarTelaAtivaCofin();
+  }
+
+  // 3) Realtime leve: recarrega automaticamente se outro membro do grupo alterar contas/lançamentos/splits
+  CofinDB.subscribeWorkspaceRealtime(workspaceId, async (wsId) => {
+    if (_cofinActiveWorkspaceId !== wsId || !usuarioEstaLogadoSupabase()) return;
+    const remoteRes = await CofinDB.loadWorkspaceData(wsId);
+    if (!remoteRes.error && remoteRes.data && _cofinActiveWorkspaceId === wsId) {
+      aplicarDadosWorkspaceEmState(remoteRes.data);
+      reRenderizarTelaAtivaCofin();
+      toast(tr('cloudSync.realtimeUpdated', 'Workspace atualizado com mudanças recentes.'), 'info');
+    }
+  });
+}
+
+/* ================= MIGRAÇÃO SEGURA DO HISTÓRICO LOCAL PARA O SUPABASE ================= */
+function lerEstadoLocalOriginalBruto() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object') ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function atualizarUIMigracaoNuvem() {
+  const banner = document.getElementById('dash-migration-banner');
+  const bannerDesc = document.getElementById('dash-migration-banner-desc');
+  const cfgBadge = document.getElementById('cfg-migracao-ws-badge');
+  const cfgBtn = document.getElementById('btn-cfg-migrar-nuvem');
+  const cfgHint = document.getElementById('cfg-migracao-hint');
+
+  const logado = modoNuvemSupabaseAtivo();
+  const wsAtivo = obterWorkspaceAtivo();
+  const localState = lerEstadoLocalOriginalBruto();
+  const info = (typeof CofinDB !== 'undefined' && typeof CofinDB.inspectLocalState === 'function')
+    ? CofinDB.inspectLocalState(localState)
+    : { accountsCount: 0, categoriesCount: 0, transactionsCount: 0, rulesCount: 0, memoryCount: 0, hasData: false };
+
+  if (cfgBadge) {
+    if (logado && wsAtivo) {
+      cfgBadge.textContent = obterNomeExibicaoWorkspace(wsAtivo);
+      cfgBadge.style.display = 'inline-flex';
+    } else {
+      cfgBadge.style.display = 'none';
+    }
+  }
+
+  if (cfgBtn) {
+    cfgBtn.disabled = !logado || !info.hasData;
+  }
+
+  if (cfgHint) {
+    if (!logado) {
+      cfgHint.textContent = tr('migration.loginRequiredHint', 'Entre na sua conta Supabase para habilitar a importação dos dados locais para um workspace na nuvem.');
+    } else if (!info.hasData) {
+      cfgHint.textContent = tr('migration.noLocalDataHint', 'Nenhum histórico local adicional encontrado neste computador.');
+    } else {
+      cfgHint.textContent = tr('migration.cardSubtitle', 'Importe seu histórico salvo localmente neste computador para o workspace ativo na nuvem. Seu backup local original permanece intacto.');
+    }
+  }
+
+  if (banner) {
+    const wsSemLancamentos = !Array.isArray(STATE.lancamentos) || STATE.lancamentos.length === 0;
+    const mostrarBanner = Boolean(
+      logado
+      && wsAtivo
+      && wsSemLancamentos
+      && info.transactionsCount > 0
+      && !_cofinBannerMigracaoDispensado
+    );
+    banner.style.display = mostrarBanner ? 'flex' : 'none';
+    if (mostrarBanner && bannerDesc) {
+      bannerDesc.textContent = tr('migration.bannerDesc', 'O workspace "{workspace}" ainda não tem lançamentos. Deseja importar seus {count} lançamentos locais para a nuvem? Seu backup offline continua preservado.', {
+        workspace: obterNomeExibicaoWorkspace(wsAtivo),
+        count: info.transactionsCount
+      });
+    }
+  }
+}
+
+function dispensarBannerMigracaoLocal() {
+  _cofinBannerMigracaoDispensado = true;
+  atualizarUIMigracaoNuvem();
+}
+
+function abrirModalMigracaoLocalNuvem() {
+  if (!modoNuvemSupabaseAtivo()) {
+    toast(tr('migration.loginRequiredHint', 'Entre na sua conta Supabase para habilitar a importação dos dados locais para um workspace na nuvem.'), 'info');
+    return;
+  }
+  const wsAtivo = obterWorkspaceAtivo();
+  const localState = lerEstadoLocalOriginalBruto();
+  const info = CofinDB.inspectLocalState(localState);
+
+  if (!wsAtivo || !info.hasData) {
+    toast(tr('migration.noLocalDataHint', 'Nenhum histórico local adicional encontrado neste computador.'), 'info');
+    return;
+  }
+
+  const wsNomeEl = document.getElementById('migrar-nuvem-ws-nome');
+  if (wsNomeEl) wsNomeEl.textContent = obterNomeExibicaoWorkspace(wsAtivo);
+
+  const setNum = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v || 0); };
+  setNum('mig-cnt-accounts', info.accountsCount);
+  setNum('mig-cnt-categories', info.categoriesCount);
+  setNum('mig-cnt-transactions', info.transactionsCount);
+  setNum('mig-cnt-rules', info.rulesCount);
+  setNum('mig-cnt-memory', info.memoryCount);
+
+  definirFeedbackAuth('', 'error', 'migrar-nuvem-feedback');
+  const progWrap = document.getElementById('migrar-nuvem-progress-wrap');
+  const progBar = document.getElementById('migrar-nuvem-progress-bar');
+  const progPct = document.getElementById('migrar-nuvem-pct');
+  const btnStart = document.getElementById('btn-migrar-iniciar');
+  const btnCancel = document.getElementById('btn-migrar-cancelar');
+
+  if (progWrap) progWrap.style.display = 'none';
+  if (progBar) progBar.style.width = '0%';
+  if (progPct) progPct.textContent = '0%';
+  if (btnStart) {
+    btnStart.disabled = false;
+    btnStart.style.display = '';
+    btnStart.innerHTML = `<i class="ti ti-cloud-upload"></i> <span>${escHtml(tr('migration.startBtn', 'Iniciar importação'))}</span>`;
+  }
+  if (btnCancel) {
+    btnCancel.disabled = false;
+    btnCancel.textContent = tr('backupModal.cancel', 'Cancelar');
+  }
+
+  abrirModal('modal-migrar-nuvem');
+}
+
+function fecharModalMigracaoLocalNuvem() {
+  if (_cofinMigracaoEmAndamento) return;
+  fecharModal('modal-migrar-nuvem');
+}
+
+function obterTextoEtapaMigracao(step, meta) {
+  if (step === 'inspecting') return tr('migration.stepInspecting', 'Verificando itens já existentes na nuvem...');
+  if (step === 'accounts') return tr('migration.stepAccounts', 'Enviando contas e cartões...');
+  if (step === 'categories') return tr('migration.stepCategories', 'Enviando categorias...');
+  if (step === 'transactions') {
+    return tr('migration.stepTransactions', 'Enviando lançamentos ({sent}/{total})...', {
+      sent: (meta && meta.sent) || 0,
+      total: (meta && meta.total) || 0
+    });
+  }
+  if (step === 'rules') return tr('migration.stepRules', 'Enviando regras de auto-categorização...');
+  if (step === 'memory') return tr('migration.stepMemory', 'Enviando memória de categorias...');
+  if (step === 'done') return tr('migration.stepDone', 'Importação concluída com sucesso!');
+  return tr('workspaces.loading', 'Carregando...');
+}
+
+async function executarMigracaoLocalParaNuvem() {
+  if (_cofinMigracaoEmAndamento || !modoNuvemSupabaseAtivo()) return;
+  const wsAtivo = obterWorkspaceAtivo();
+  const localState = lerEstadoLocalOriginalBruto();
+  if (!wsAtivo || !localState) return;
+
+  const progWrap = document.getElementById('migrar-nuvem-progress-wrap');
+  const progBar = document.getElementById('migrar-nuvem-progress-bar');
+  const progPct = document.getElementById('migrar-nuvem-pct');
+  const stepText = document.getElementById('migrar-nuvem-step-text');
+  const btnStart = document.getElementById('btn-migrar-iniciar');
+  const btnCancel = document.getElementById('btn-migrar-cancelar');
+  const btnCloseX = document.getElementById('btn-migrar-fechar-x');
+
+  definirFeedbackAuth('', 'error', 'migrar-nuvem-feedback');
+  _cofinMigracaoEmAndamento = true;
+
+  if (progWrap) progWrap.style.display = 'flex';
+  if (btnStart) {
+    btnStart.disabled = true;
+    btnStart.innerHTML = `<span class="spinner"></span> ${escHtml(tr('migration.importingBtn', 'Importando...'))}`;
+  }
+  if (btnCancel) btnCancel.disabled = true;
+  if (btnCloseX) btnCloseX.disabled = true;
+
+  try {
+    const { summary, error } = await CofinDB.migrateLocalStateToWorkspace(wsAtivo.id, localState, ({ step, percent, meta }) => {
+      if (progBar) progBar.style.width = `${Math.max(0, Math.min(100, percent || 0))}%`;
+      if (progPct) progPct.textContent = `${Math.max(0, Math.min(100, percent || 0))}%`;
+      if (stepText) stepText.textContent = obterTextoEtapaMigracao(step, meta);
+    });
+
+    if (error || !summary) {
+      definirFeedbackAuth(traduzirErroWorkspace(error, 'migration.errGeneric'), 'error', 'migrar-nuvem-feedback');
+      if (btnStart) {
+        btnStart.disabled = false;
+        btnStart.innerHTML = `<i class="ti ti-cloud-upload"></i> <span>${escHtml(tr('migration.startBtn', 'Iniciar importação'))}</span>`;
+      }
+      return;
+    }
+
+    // Recarrega os dados do workspace recém-populado
+    await ativarDadosDoWorkspace(wsAtivo.id, { silencioso: true });
+
+    const resumoMsg = tr(
+      'migration.summaryText',
+      'Importados: {accounts} contas/cartões, {categories} categorias, {transactions} lançamentos ({skipped} já existentes ignorados), {rules} regras e {memory} memórias.',
+      {
+        accounts: summary.accountsImported,
+        categories: summary.categoriesImported,
+        transactions: summary.transactionsImported,
+        skipped: summary.transactionsSkipped,
+        rules: summary.rulesImported,
+        memory: summary.memoryImported
+      }
+    );
+    definirFeedbackAuth(resumoMsg, 'success', 'migrar-nuvem-feedback');
+
+    if (btnStart) btnStart.style.display = 'none';
+    if (btnCancel) btnCancel.textContent = tr('migration.closeBtn', 'Fechar');
+
+    toast(tr('migration.successToast', 'Dados locais importados para "{workspace}" com sucesso!', {
+      workspace: obterNomeExibicaoWorkspace(wsAtivo)
+    }), 'ok');
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroWorkspace(err, 'migration.errGeneric'), 'error', 'migrar-nuvem-feedback');
+  } finally {
+    _cofinMigracaoEmAndamento = false;
+    if (btnCancel) btnCancel.disabled = false;
+    if (btnCloseX) btnCloseX.disabled = false;
+  }
+}
+
+/* ================= DIVISÃO DE DESPESAS & ACERTOS DO GRUPO (FASE 4B — transaction_splits) ================= */
+var _cofinWorkspaceMembers = [];
+var _cofinWorkspaceSplits = [];
+var _lancGrupoSplitModo = 'equal';
+var _lancGrupoSplitSelecionados = {};
+var _lancGrupoSplitValores = {};
+
+function workspaceAtivoCompartilhado() {
+  if (!modoNuvemSupabaseAtivo()) return false;
+  const ws = obterWorkspaceAtivo();
+  return Boolean(ws && ws.kind === 'shared');
+}
+
+function obterNomeCurtoMembro(memberOrId) {
+  let m = null;
+  if (memberOrId && typeof memberOrId === 'object') {
+    m = memberOrId;
+  } else if (memberOrId) {
+    const uidStr = String(memberOrId);
+    m = (_cofinWorkspaceMembers || []).find((x) => x && String(x.user_id) === uidStr) || null;
+    if (!m && _cofinAuthSession && _cofinAuthSession.user && String(_cofinAuthSession.user.id) === uidStr) {
+      const email = (_cofinAuthProfile && _cofinAuthProfile.email) || _cofinAuthSession.user.email || '';
+      const name = (_cofinAuthProfile && _cofinAuthProfile.name) || (email ? email.split('@')[0] : '');
+      m = { user_id: uidStr, name, email };
+    }
+  }
+  if (!m) return tr('workspaces.roleMember', 'Membro');
+  const full = String(m.name || '').trim();
+  if (full) return full.split(/\s+/)[0];
+  const email = String(m.email || '').trim();
+  return email ? email.split('@')[0] : tr('workspaces.roleMember', 'Membro');
+}
+
+function obterListaMembrosGrupoAtivo() {
+  if (Array.isArray(_cofinWorkspaceMembers) && _cofinWorkspaceMembers.length > 0) {
+    return _cofinWorkspaceMembers;
+  }
+  if (_cofinAuthSession && _cofinAuthSession.user) {
+    const u = _cofinAuthSession.user;
+    const email = (_cofinAuthProfile && _cofinAuthProfile.email) || u.email || '';
+    const name = (_cofinAuthProfile && _cofinAuthProfile.name) || (email ? email.split('@')[0] : 'Você');
+    return [{ user_id: u.id, name, email, role: 'owner' }];
+  }
+  return [];
+}
+
+function badgeDivisaoGrupoHTML(l) {
+  if (!l || l.tipo !== 'despesa' || !workspaceAtivoCompartilhado()) return '';
+  const splits = (_cofinWorkspaceSplits || []).filter((s) => s && String(s.transaction_id) === String(l.id));
+  if (!l.paid_by_user_id && splits.length === 0) return '';
+
+  const partes = [];
+  if (l.paid_by_user_id) {
+    partes.push(tr('splits.badgePaidBy', 'Pago por {name}', { name: obterNomeCurtoMembro(l.paid_by_user_id) }));
+  }
+  if (splits.length > 0) {
+    partes.push(tr('splits.badgeSplitCount', 'Dividido ({count})', { count: splits.length }));
+  }
+  if (partes.length === 0) return '';
+  return `<span class="badge-grupo-split"><i class="ti ti-users" style="font-size:11px"></i> ${escHtml(partes.join(' · '))}</span>`;
+}
+
+function atualizarVisibilidadeDivisaoGrupoModal() {
+  const sec = document.getElementById('lanc-grupo-split-section');
+  if (!sec) return;
+  const tipoEl = document.getElementById('lanc-tipo');
+  const ehDespesa = !tipoEl || tipoEl.value === 'despesa';
+  const mostrar = workspaceAtivoCompartilhado() && ehDespesa;
+  sec.style.display = mostrar ? 'flex' : 'none';
+  if (mostrar) {
+    const ws = obterWorkspaceAtivo();
+    const pill = document.getElementById('lanc-grupo-ws-pill');
+    if (pill && ws) pill.textContent = obterNomeExibicaoWorkspace(ws);
+    atualizarValoresDivisaoGrupoModal();
+  }
+}
+
+function inicializarDivisaoGrupoNoModalLancamento(lanc) {
+  const sec = document.getElementById('lanc-grupo-split-section');
+  const selPaidBy = document.getElementById('lanc-paid-by');
+  const chkDividir = document.getElementById('lanc-grupo-dividir-chk');
+  const body = document.getElementById('lanc-grupo-split-body');
+  if (!sec || !selPaidBy || !chkDividir || !body) return;
+
+  if (!workspaceAtivoCompartilhado()) {
+    sec.style.display = 'none';
+    chkDividir.checked = false;
+    body.style.display = 'none';
+    return;
+  }
+
+  const membros = obterListaMembrosGrupoAtivo();
+  const myUserId = (_cofinAuthSession && _cofinAuthSession.user) ? String(_cofinAuthSession.user.id) : '';
+  const defaultPayer = (lanc && lanc.paid_by_user_id && membros.some((m) => String(m.user_id) === String(lanc.paid_by_user_id)))
+    ? String(lanc.paid_by_user_id)
+    : (myUserId || (membros[0] ? String(membros[0].user_id) : ''));
+
+  selPaidBy.innerHTML = membros.map((m) => {
+    const uidStr = String(m.user_id);
+    const rotulo = m.name ? `${m.name}${uidStr === myUserId ? ` (${tr('workspaces.youTag', 'Você')})` : ''}` : (m.email || uidStr);
+    return `<option value="${escHtml(uidStr)}" ${uidStr === defaultPayer ? 'selected' : ''}>${escHtml(rotulo)}</option>`;
+  }).join('');
+
+  const splitsExistentes = (lanc && lanc.id)
+    ? (_cofinWorkspaceSplits || []).filter((s) => s && String(s.transaction_id) === String(lanc.id))
+    : [];
+
+  _lancGrupoSplitSelecionados = {};
+  _lancGrupoSplitValores = {};
+
+  if (splitsExistentes.length > 0) {
+    chkDividir.checked = true;
+    const byUser = new Map(splitsExistentes.map((s) => [String(s.user_id), Number(s.amount) || 0]));
+    membros.forEach((m) => {
+      const uidStr = String(m.user_id);
+      _lancGrupoSplitSelecionados[uidStr] = byUser.has(uidStr);
+      _lancGrupoSplitValores[uidStr] = byUser.has(uidStr) ? byUser.get(uidStr) : 0;
+    });
+
+    // Detecta se as cotas existentes são igualitárias ou personalizadas
+    const vals = splitsExistentes.map((s) => Number(s.amount) || 0);
+    const minV = Math.min(...vals);
+    const maxV = Math.max(...vals);
+    _lancGrupoSplitModo = (maxV - minV) <= 0.015 ? 'equal' : 'custom';
+  } else {
+    chkDividir.checked = false;
+    _lancGrupoSplitModo = 'equal';
+    membros.forEach((m) => {
+      const uidStr = String(m.user_id);
+      _lancGrupoSplitSelecionados[uidStr] = true;
+      _lancGrupoSplitValores[uidStr] = 0;
+    });
+  }
+
+  atualizarVisibilidadeDivisaoGrupoModal();
+  alternarDivisaoGrupoModal();
+}
+
+function alternarDivisaoGrupoModal() {
+  const chk = document.getElementById('lanc-grupo-dividir-chk');
+  const body = document.getElementById('lanc-grupo-split-body');
+  if (!chk || !body) return;
+  body.style.display = chk.checked ? 'block' : 'none';
+  if (chk.checked) {
+    definirModoDivisaoGrupo(_lancGrupoSplitModo || 'equal');
+  }
+}
+
+function definirModoDivisaoGrupo(modo) {
+  _lancGrupoSplitModo = modo === 'custom' ? 'custom' : 'equal';
+  const btnIgual = document.getElementById('btn-split-modo-igual');
+  const btnCustom = document.getElementById('btn-split-modo-custom');
+  const ehIgual = _lancGrupoSplitModo === 'equal';
+
+  if (btnIgual) {
+    btnIgual.classList.toggle('active', ehIgual);
+    btnIgual.setAttribute('aria-selected', ehIgual ? 'true' : 'false');
+  }
+  if (btnCustom) {
+    btnCustom.classList.toggle('active', !ehIgual);
+    btnCustom.setAttribute('aria-selected', !ehIgual ? 'true' : 'false');
+  }
+
+  // Ao trocar para personalizado sem valores preenchidos, pré-preenche com a divisão igualitária atual
+  if (!ehIgual) {
+    const somaAtual = Object.values(_lancGrupoSplitValores || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
+    const totalAtual = moedaToNumber((document.getElementById('lanc-valor') || {}).value || '');
+    if (somaAtual <= 0 && totalAtual > 0) {
+      const membros = obterListaMembrosGrupoAtivo();
+      const ativos = membros.map((m) => String(m.user_id)).filter((u) => _lancGrupoSplitSelecionados[u] !== false);
+      const cotas = CofinDB.computeEqualSplitShares(totalAtual, ativos.length ? ativos : membros.map((m) => String(m.user_id)), null);
+      cotas.forEach((c) => { _lancGrupoSplitValores[c.user_id] = c.amount; });
+    }
+  }
+
+  renderListaMembrosDivisaoGrupo();
+}
+
+function alternarMembroDivisaoGrupo(userId, marcado) {
+  _lancGrupoSplitSelecionados[String(userId)] = Boolean(marcado);
+  renderListaMembrosDivisaoGrupo();
+}
+
+function atualizarValorCustomMembroGrupo(userId, inputEl) {
+  if (inputEl && typeof maskMoeda === 'function') maskMoeda(inputEl);
+  const val = moedaToNumber(inputEl ? inputEl.value : '');
+  _lancGrupoSplitValores[String(userId)] = val;
+  atualizarResumoDivisaoGrupoModal();
+}
+
+function renderListaMembrosDivisaoGrupo() {
+  const listEl = document.getElementById('lanc-grupo-membros-lista');
+  if (!listEl) return;
+
+  const membros = obterListaMembrosGrupoAtivo();
+  const total = moedaToNumber((document.getElementById('lanc-valor') || {}).value || '');
+  const paidBy = (document.getElementById('lanc-paid-by') || {}).value || '';
+
+  if (_lancGrupoSplitModo === 'equal') {
+    const marcadosIds = membros
+      .map((m) => String(m.user_id))
+      .filter((uidStr) => _lancGrupoSplitSelecionados[uidStr] !== false);
+    const cotas = (typeof CofinDB !== 'undefined' && typeof CofinDB.computeEqualSplitShares === 'function')
+      ? CofinDB.computeEqualSplitShares(total, marcadosIds, paidBy)
+      : [];
+    const cotaByUser = new Map(cotas.map((c) => [String(c.user_id), c.amount]));
+
+    listEl.innerHTML = membros.map((m) => {
+      const uidStr = String(m.user_id);
+      const checked = _lancGrupoSplitSelecionados[uidStr] !== false;
+      const share = checked ? (cotaByUser.get(uidStr) || 0) : 0;
+      const nomeExib = m.name || m.email || uidStr;
+      return `
+        <label class="grupo-split-member-row" style="cursor:pointer;margin:0">
+          <span class="grupo-split-member-left">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="alternarMembroDivisaoGrupo('${escHtml(uidStr)}', this.checked)">
+            <span class="grupo-split-member-name" title="${escHtml(nomeExib)}">${escHtml(nomeExib)}</span>
+          </span>
+          <span class="grupo-split-share-val">${escHtml(toBRL(share))}</span>
+        </label>
+      `;
+    }).join('');
+  } else {
+    listEl.innerHTML = membros.map((m) => {
+      const uidStr = String(m.user_id);
+      const val = Number(_lancGrupoSplitValores[uidStr]) || 0;
+      const valFmt = val > 0 ? toBRL(val).replace('R$', 'R$ ') : '';
+      const nomeExib = m.name || m.email || uidStr;
+      return `
+        <div class="grupo-split-member-row">
+          <span class="grupo-split-member-left">
+            <span class="grupo-split-member-name" title="${escHtml(nomeExib)}">${escHtml(nomeExib)}</span>
+          </span>
+          <input type="text" class="grupo-split-custom-input" value="${escHtml(valFmt)}" placeholder="R$ 0,00" oninput="atualizarValorCustomMembroGrupo('${escHtml(uidStr)}', this)">
+        </div>
+      `;
+    }).join('');
+  }
+
+  atualizarResumoDivisaoGrupoModal();
+}
+
+function atualizarValoresDivisaoGrupoModal() {
+  const chk = document.getElementById('lanc-grupo-dividir-chk');
+  if (!chk || !chk.checked) return;
+  if (_lancGrupoSplitModo === 'equal') {
+    renderListaMembrosDivisaoGrupo();
+  } else {
+    atualizarResumoDivisaoGrupoModal();
+  }
+}
+
+function atualizarResumoDivisaoGrupoModal() {
+  const el = document.getElementById('lanc-grupo-split-resumo');
+  if (!el) return;
+  const total = moedaToNumber((document.getElementById('lanc-valor') || {}).value || '');
+  const membros = obterListaMembrosGrupoAtivo();
+
+  let soma = 0;
+  let qtdAtivos = 0;
+  if (_lancGrupoSplitModo === 'equal') {
+    const marcadosIds = membros.map((m) => String(m.user_id)).filter((u) => _lancGrupoSplitSelecionados[u] !== false);
+    qtdAtivos = marcadosIds.length;
+    const cotas = CofinDB.computeEqualSplitShares(total, marcadosIds, null);
+    soma = cotas.reduce((acc, c) => acc + c.amount, 0);
+  } else {
+    membros.forEach((m) => {
+      const v = Number(_lancGrupoSplitValores[String(m.user_id)]) || 0;
+      if (v > 0) {
+        soma += v;
+        qtdAtivos += 1;
+      }
+    });
+  }
+  soma = Math.round(soma * 100) / 100;
+  const diff = Math.round((total - soma) * 100) / 100;
+  const ok = qtdAtivos > 0 && Math.abs(diff) <= 0.01;
+
+  el.classList.toggle('is-ok', ok && total > 0);
+  el.classList.toggle('is-err', !ok && total > 0);
+
+  const leftTxt = tr('splits.sumCheckLabel', 'Soma: {sum} / {total}', {
+    sum: toBRL(soma),
+    total: toBRL(total)
+  });
+  const rightTxt = ok
+    ? `<i class="ti ti-check"></i> ${escHtml(tr('splits.sumExact', 'Confere'))}`
+    : escHtml(tr('splits.sumDiff', 'Diferença: {diff}', { diff: toBRL(Math.abs(diff)) }));
+
+  el.innerHTML = `<span>${escHtml(leftTxt)}</span><span>${rightTxt}</span>`;
+}
+
+function validarEColetarDivisaoGrupoModal(valorTotal) {
+  const selPaidBy = document.getElementById('lanc-paid-by');
+  const chkDividir = document.getElementById('lanc-grupo-dividir-chk');
+  const myUserId = (_cofinAuthSession && _cofinAuthSession.user) ? String(_cofinAuthSession.user.id) : null;
+  const paidByUserId = (selPaidBy && selPaidBy.value) ? String(selPaidBy.value) : myUserId;
+
+  if (!chkDividir || !chkDividir.checked) {
+    return { ativo: false, paidByUserId, splits: [], modo: _lancGrupoSplitModo, erro: null };
+  }
+
+  const membros = obterListaMembrosGrupoAtivo();
+  if (_lancGrupoSplitModo === 'equal') {
+    const marcadosIds = membros
+      .map((m) => String(m.user_id))
+      .filter((u) => _lancGrupoSplitSelecionados[u] !== false);
+    if (marcadosIds.length === 0) {
+      return { ativo: true, paidByUserId, splits: [], erro: tr('splits.errSelectMember', 'Selecione pelo menos um membro para dividir a despesa.') };
+    }
+    const splits = CofinDB.computeEqualSplitShares(valorTotal, marcadosIds, paidByUserId);
+    return { ativo: true, paidByUserId, splits, modo: 'equal', erro: null };
+  }
+
+  const customSplits = [];
+  let soma = 0;
+  membros.forEach((m) => {
+    const uidStr = String(m.user_id);
+    const val = Math.round((Number(_lancGrupoSplitValores[uidStr]) || 0) * 100) / 100;
+    if (val > 0) {
+      soma += val;
+      customSplits.push({
+        user_id: uidStr,
+        amount: val,
+        is_settled: uidStr === paidByUserId
+      });
+    }
+  });
+  soma = Math.round(soma * 100) / 100;
+
+  if (customSplits.length === 0) {
+    return { ativo: true, paidByUserId, splits: [], erro: tr('splits.errSelectMember', 'Selecione pelo menos um membro para dividir a despesa.') };
+  }
+  if (Math.abs(soma - valorTotal) > 0.01) {
+    return {
+      ativo: true,
+      paidByUserId,
+      splits: [],
+      erro: tr('splits.errSumMismatch', 'A soma das cotas ({sum}) deve ser igual ao valor total ({total}).', {
+        sum: toBRL(soma),
+        total: toBRL(valorTotal)
+      })
+    };
+  }
+
+  return { ativo: true, paidByUserId, splits: customSplits, modo: 'custom', erro: null };
+}
+
+async function persistirSplitsLancamentosSalvos(lancsAfetados, infoDivisao, valorTotalOriginal) {
+  if (!workspaceAtivoCompartilhado() || !_cofinActiveWorkspaceId || typeof CofinDB === 'undefined') return;
+  try {
+    // Garante que a(s) transação(ões) pai já estejam persistidas no PostgreSQL com UUID válido
+    CofinDB.cancelPendingWorkspaceSync(_cofinActiveWorkspaceId);
+    const syncRes = await CofinDB.syncWorkspaceState(_cofinActiveWorkspaceId, STATE);
+    if (syncRes && syncRes.error) {
+      toast(tr('splits.errSaveSplits', 'Lançamento salvo, mas não foi possível salvar a divisão no grupo.'), 'warn');
+      return;
+    }
+
+    const wsId = _cofinActiveWorkspaceId;
+    const totalRef = Math.max(0.01, Number(valorTotalOriginal) || 0.01);
+
+    for (let i = 0; i < lancsAfetados.length; i += 1) {
+      const item = lancsAfetados[i];
+      const txObj = (STATE.lancamentos || []).find((x) => x && (x.id === item.id || x.legacy_id === item.id));
+      const txUuid = (txObj && CofinDB.isValidUuid(txObj.id)) ? txObj.id : item.id;
+      if (!CofinDB.isValidUuid(txUuid)) continue;
+
+      let splitsParaTx = [];
+      if (infoDivisao.ativo && Array.isArray(infoDivisao.splits) && infoDivisao.splits.length > 0) {
+        if (lancsAfetados.length === 1) {
+          splitsParaTx = infoDivisao.splits;
+        } else if (infoDivisao.modo === 'equal') {
+          splitsParaTx = CofinDB.computeEqualSplitShares(
+            item.valor,
+            infoDivisao.splits.map((s) => s.user_id),
+            infoDivisao.paidByUserId
+          );
+        } else {
+          // Proporcional em centavos exatos para compras parceladas com divisão personalizada
+          const totalCentsItem = Math.round(Number(item.valor || 0) * 100);
+          let acumulado = 0;
+          splitsParaTx = infoDivisao.splits.map((s, idxSp) => {
+            const isLast = idxSp === infoDivisao.splits.length - 1;
+            const cents = isLast
+              ? Math.max(0, totalCentsItem - acumulado)
+              : Math.round(totalCentsItem * ((Number(s.amount) || 0) / totalRef));
+            acumulado += cents;
+            return {
+              user_id: s.user_id,
+              amount: cents / 100,
+              is_settled: s.user_id === infoDivisao.paidByUserId
+            };
+          }).filter((s) => s.amount > 0);
+        }
+      }
+
+      const res = await CofinDB.saveTransactionSplits(wsId, txUuid, infoDivisao.paidByUserId, splitsParaTx);
+      if (res && !res.error) {
+        _cofinWorkspaceSplits = (_cofinWorkspaceSplits || []).filter((s) => String(s.transaction_id) !== String(txUuid));
+        if (Array.isArray(res.splits) && res.splits.length > 0) {
+          _cofinWorkspaceSplits.push(...res.splits);
+        }
+      }
+    }
+
+    STATE.transactionSplits = _cofinWorkspaceSplits;
+    CofinDB.saveWorkspaceCache(wsId, STATE);
+    atualizarBotaoAcertosDashboard();
+  } catch (err) {
+    console.warn('[Splits] Falha ao salvar splits:', err && err.message ? err.message : err);
+    toast(tr('splits.errSaveSplits', 'Lançamento salvo, mas não foi possível salvar a divisão no grupo.'), 'warn');
+  }
+}
+
+/* ================= PAINEL E MODAL DE ACERTOS DO GRUPO ================= */
+function obterAcertosLiquidosGrupo() {
+  if (!workspaceAtivoCompartilhado() || typeof CofinDB === 'undefined' || typeof CofinDB.calculateNetSettlements !== 'function') {
+    return [];
+  }
+  return CofinDB.calculateNetSettlements(STATE.lancamentos || [], _cofinWorkspaceSplits || [], obterListaMembrosGrupoAtivo());
+}
+
+function atualizarBotaoAcertosDashboard() {
+  const btn = document.getElementById('btn-dash-acertos');
+  const pill = document.getElementById('dash-acertos-pill');
+  if (!btn) return;
+
+  if (!workspaceAtivoCompartilhado()) {
+    btn.style.display = 'none';
+    return;
+  }
+
+  btn.style.display = 'inline-flex';
+  const acertos = obterAcertosLiquidosGrupo();
+  if (pill) {
+    if (acertos.length === 0) {
+      pill.classList.remove('is-pending');
+      pill.classList.add('is-ok');
+      pill.textContent = tr('splits.allSettledShort', 'Tudo acertado');
+    } else {
+      pill.classList.remove('is-ok');
+      pill.classList.add('is-pending');
+      pill.textContent = tr('splits.pendingCountShort', '{count} pendência(s)', { count: acertos.length });
+    }
+  }
+}
+
+async function abrirModalAcertosGrupo() {
+  if (!workspaceAtivoCompartilhado()) return;
+  const ws = obterWorkspaceAtivo();
+  const badge = document.getElementById('acertos-ws-badge');
+  if (badge && ws) badge.textContent = obterNomeExibicaoWorkspace(ws);
+  definirFeedbackAuth('', 'error', 'acertos-feedback');
+
+  abrirModal('modal-acertos-grupo');
+  renderModalAcertosGrupo();
+
+  // Atualiza silenciosamente splits e membros do Supabase para refletir qualquer mudança recente
+  if (ws && typeof CofinDB !== 'undefined' && typeof CofinWorkspaces !== 'undefined') {
+    try {
+      const [spRes, memRes] = await Promise.all([
+        CofinDB.loadWorkspaceSplits(ws.id),
+        CofinWorkspaces.listMembers(ws.id)
+      ]);
+      if (spRes && !spRes.error && Array.isArray(spRes.splits)) {
+        _cofinWorkspaceSplits = spRes.splits;
+        STATE.transactionSplits = spRes.splits;
+        CofinDB.saveWorkspaceCache(ws.id, STATE);
+      }
+      if (memRes && !memRes.error && Array.isArray(memRes.members)) {
+        _cofinWorkspaceMembers = memRes.members;
+      }
+      atualizarBotaoAcertosDashboard();
+      renderModalAcertosGrupo();
+    } catch (e) {}
+  }
+}
+
+function renderModalAcertosGrupo() {
+  const emptyEl = document.getElementById('acertos-empty-state');
+  const listEl = document.getElementById('acertos-lista');
+  if (!emptyEl || !listEl) return;
+
+  const acertos = obterAcertosLiquidosGrupo();
+  if (acertos.length === 0) {
+    emptyEl.style.display = 'flex';
+    listEl.style.display = 'none';
+    listEl.innerHTML = '';
+    return;
+  }
+
+  emptyEl.style.display = 'none';
+  listEl.style.display = 'flex';
+
+  listEl.innerHTML = acertos.map((par) => {
+    const fromNome = obterNomeCurtoMembro(par.fromMember || par.fromUserId);
+    const toNome = obterNomeCurtoMembro(par.toMember || par.toUserId);
+    const fromInit = extrairIniciaisUsuario(par.fromMember && par.fromMember.name, par.fromMember && par.fromMember.email);
+    const toInit = extrairIniciaisUsuario(par.toMember && par.toMember.name, par.toMember && par.toMember.email);
+    const valorFmt = toBRL(par.netAmount);
+    const frase = tr('splits.owesPhrase', '{from} deve {amount} para {to}', {
+      from: fromNome,
+      amount: valorFmt,
+      to: toNome
+    });
+
+    const fromEsc = escHtml(par.fromUserId);
+    const toEsc = escHtml(par.toUserId);
+    const fromJs = escHtml(fromNome).replace(/'/g, '&#39;');
+    const toJs = escHtml(toNome).replace(/'/g, '&#39;');
+    const valJs = escHtml(valorFmt).replace(/'/g, '&#39;');
+
+    const detalhesHTML = (par.items || []).map((it) => {
+      const dataBr = it.date ? String(it.date).slice(0, 10).split('-').reverse().join('/') : '-';
+      const cotaTxt = tr('splits.shareLabel', 'Cota: {share} de {total}', {
+        share: toBRL(it.shareAmount),
+        total: toBRL(it.totalAmount)
+      });
+      const dirTxt = `${obterNomeCurtoMembro(it.debtorId)} → ${obterNomeCurtoMembro(it.creditorId)}`;
+      const spEsc = escHtml(it.splitId);
+      const descJs = escHtml(it.description || '').replace(/'/g, '&#39;');
+      const shareJs = escHtml(toBRL(it.shareAmount)).replace(/'/g, '&#39;');
+      return `
+        <div class="acertos-item-row">
+          <div class="acertos-item-meta">
+            <div class="acertos-item-desc" title="${escHtml(it.description || '')}">${escHtml(it.description || '-')}</div>
+            <div class="acertos-item-sub">${escHtml(dataBr)} · ${escHtml(dirTxt)} · ${escHtml(cotaTxt)}</div>
+          </div>
+          <button type="button" class="btn btn-sm" onclick="marcarItemSplitPago('${spEsc}', '${shareJs}', '${descJs}', this)">
+            <i class="ti ti-check"></i> ${escHtml(tr('splits.markItemPaid', 'Marcar pago'))}
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="acertos-pair-card">
+        <div class="acertos-pair-top">
+          <div class="acertos-pair-info">
+            <span class="acertos-avatars" aria-hidden="true">
+              <span class="ws-member-avatar">${escHtml(fromInit)}</span>
+              <span class="ws-member-avatar">${escHtml(toInit)}</span>
+            </span>
+            <div class="acertos-phrase">${escHtml(frase)}</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="quitarAcertoParGrupo('${fromEsc}', '${toEsc}', '${fromJs}', '${toJs}', '${valJs}', this)">
+            <i class="ti ti-checks"></i> ${escHtml(tr('splits.settlePairBtn', 'Quitar acerto'))}
+          </button>
+        </div>
+        <details class="acertos-details">
+          <summary><i class="ti ti-chevron-down"></i> ${escHtml(tr('splits.detailsToggle', 'Ver detalhamento ({count})', { count: (par.items || []).length }))}</summary>
+          <div class="acertos-details-list">${detalhesHTML}</div>
+        </details>
+      </div>
+    `;
+  }).join('');
+}
+
+async function quitarAcertoParGrupo(userAId, userBId, fromNome, toNome, valorFmt, btnEl) {
+  if (!workspaceAtivoCompartilhado() || !_cofinActiveWorkspaceId || typeof CofinDB === 'undefined') return;
+  const msg = tr('splits.confirmSettlePair', 'Confirmar quitação do acerto de {amount} ({from} → {to})?', {
+    amount: valorFmt,
+    from: fromNome,
+    to: toNome
+  });
+  const confirmado = await cofinConfirm({
+    title: 'Confirmar quitação',
+    message: msg,
+    confirmText: 'Confirmar quitação',
+    variant: 'default'
+  });
+  if (!confirmado) return;
+
+  definirFeedbackAuth('', 'error', 'acertos-feedback');
+  const labelOriginal = btnEl ? btnEl.innerHTML : '';
+  try {
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.innerHTML = `<span class="spinner"></span> ${escHtml(tr('splits.settlingBtn', 'Quitando...'))}`;
+    }
+
+    const { settledIds, settledAt, error } = await CofinDB.settlePairSplits(_cofinActiveWorkspaceId, userAId, userBId);
+    if (error) {
+      definirFeedbackAuth(traduzirErroWorkspace(error, 'splits.errSettle'), 'error', 'acertos-feedback');
+      return;
+    }
+
+    const idSet = new Set(settledIds || []);
+    _cofinWorkspaceSplits = (_cofinWorkspaceSplits || []).map((sp) => (
+      idSet.has(sp.id) ? Object.assign({}, sp, { is_settled: true, settled_at: settledAt }) : sp
+    ));
+    STATE.transactionSplits = _cofinWorkspaceSplits;
+    CofinDB.saveWorkspaceCache(_cofinActiveWorkspaceId, STATE);
+
+    atualizarBotaoAcertosDashboard();
+    renderModalAcertosGrupo();
+    toast(tr('splits.pairSettledToast', 'Acerto entre {from} e {to} quitado com sucesso!', {
+      from: fromNome,
+      to: toNome
+    }), 'ok');
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroWorkspace(err, 'splits.errSettle'), 'error', 'acertos-feedback');
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = labelOriginal;
+    }
+  }
+}
+
+async function marcarItemSplitPago(splitId, shareFmt, desc, btnEl) {
+  if (!splitId || typeof CofinDB === 'undefined') return;
+  const msg = tr('splits.confirmMarkItem', 'Marcar a cota de {amount} em "{desc}" como paga?', {
+    amount: shareFmt,
+    desc
+  });
+  const confirmado = await cofinConfirm({
+    title: tr('splits.markItemPaid', 'Marcar pago'),
+    message: msg,
+    confirmText: tr('splits.markItemPaid', 'Marcar pago'),
+    variant: 'default'
+  });
+  if (!confirmado) return;
+
+  definirFeedbackAuth('', 'error', 'acertos-feedback');
+  try {
+    if (btnEl) btnEl.disabled = true;
+    const { split, error } = await CofinDB.setSplitSettled(splitId, true);
+    if (error) {
+      definirFeedbackAuth(traduzirErroWorkspace(error, 'splits.errSettle'), 'error', 'acertos-feedback');
+      if (btnEl) btnEl.disabled = false;
+      return;
+    }
+
+    _cofinWorkspaceSplits = (_cofinWorkspaceSplits || []).map((sp) => (
+      sp.id === splitId
+        ? Object.assign({}, sp, { is_settled: true, settled_at: (split && split.settled_at) || new Date().toISOString() })
+        : sp
+    ));
+    STATE.transactionSplits = _cofinWorkspaceSplits;
+    if (_cofinActiveWorkspaceId) CofinDB.saveWorkspaceCache(_cofinActiveWorkspaceId, STATE);
+
+    atualizarBotaoAcertosDashboard();
+    renderModalAcertosGrupo();
+    toast(tr('splits.itemSettledToast', 'Parcela marcada como paga!'), 'ok');
+  } catch (err) {
+    definirFeedbackAuth(traduzirErroWorkspace(err, 'splits.errSettle'), 'error', 'acertos-feedback');
+    if (btnEl) btnEl.disabled = false;
   }
 }
 
@@ -20173,9 +22747,6 @@ function registrarAprendizadoSilencioso(lanc, novaCategoriaCompleta, opcoes = {}
   if (typeof limparTombstoneCerebro === 'function') {
     limparTombstoneCerebro('memoria', chave);
   }
-  if (opcoes.agendarSync !== false && typeof agendarSyncCerebroGitHub === 'function') {
-    agendarSyncCerebroGitHub('memoria');
-  }
 
   return true;
 }
@@ -20987,7 +23558,6 @@ function criarOuAtualizarRegraAutomatica({ padrao, modoMatch = 'contem', tipo = 
     if (apelidoDescricao) existente.apelidoDescricao = String(apelidoDescricao).trim();
     existente.atualizadoEm = agoraISO;
     if (typeof limparTombstoneCerebro === 'function') limparTombstoneCerebro('regras', existente.id);
-    if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('regra');
     return { regra: existente, criada: false };
   }
 
@@ -21011,7 +23581,6 @@ function criarOuAtualizarRegraAutomatica({ padrao, modoMatch = 'contem', tipo = 
     usos: 0
   };
   STATE.regrasCategoria.push(nova);
-  if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('regra');
   return { regra: nova, criada: true };
 }
 
@@ -21687,7 +24256,7 @@ function lerRascunhoRegraModal() {
   const apelidoDescricao = String(document.getElementById('regra-modal-apelido')?.value || '').trim();
   const ativa = Boolean(document.getElementById('regra-modal-ativa')?.checked);
 
-  // Campos legados derivados para compatibilidade com módulos anteriores e Gist
+  // Campos legados derivados para compatibilidade com módulos anteriores
   const primeiraDesc = condicoes.find(c => c.campo === 'descricao');
   const condsTipo = condicoes.filter(c => c.campo === 'tipo');
   const tipoDerivado = (operadorLogico === 'AND' && condsTipo.length === 1) ? condsTipo[0].valor : 'todos';
@@ -21840,7 +24409,6 @@ async function salvarRegraCategoriaModal() {
     if (typeof renderLancamentos === 'function' && document.getElementById('page-lancamentos')?.classList?.contains('active')) renderLancamentos();
     renderDashboard();
   }
-  if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('regra');
   toast(
     totalAplicados > 0
       ? `Regra salva e aplicada imediatamente a ${totalAplicados} lançamento(s)!`
@@ -21857,7 +24425,6 @@ async function alternarRegraCategoriaAtiva(regraId, ativa) {
   r.atualizadoEm = new Date().toISOString();
   await salvarDados();
   renderRegrasCategoriaConfig();
-  if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('regra');
 }
 
 async function excluirRegraCategoria(regraId) {
@@ -21869,7 +24436,6 @@ async function excluirRegraCategoria(regraId) {
   STATE.regrasCategoria = STATE.regrasCategoria.filter(r => r && r.id !== regraId);
   await salvarDados();
   renderRegrasCategoriaConfig();
-  if (typeof agendarSyncCerebroGitHub === 'function') agendarSyncCerebroGitHub('regra');
   toast('Regra excluída.', 'ok');
 }
 
@@ -22055,22 +24621,7 @@ async function autoClassificarPendentesTriagem() {
   return res;
 }
 
-/* ============================================================================
- * CÉREBRO DE CATEGORIAS NA NUVEM (SINCRONIZAÇÃO BIDIRECIONAL VIA GITHUB GIST PRIVADO)
- * ============================================================================ */
-
-let syncCerebroEmAndamento = false;
-let _timerDebounceSyncCerebro = null;
-let _syncCerebroPendenteAposAtual = false;
-let _estadoSyncCerebroUI = {
-  configurado: false,
-  status: 'nao_configurado', // 'nao_configurado' | 'sincronizando' | 'conectado' | 'erro'
-  gistId: null,
-  tokenMascarado: null,
-  ultimoSync: null,
-  erro: null
-};
-
+/* ================= HELPERS LOCAIS DE MEMÓRIA & REGRAS ================= */
 function normalizarMapaTombstoneSecao(mapaBruto) {
   const limpo = {};
   if (!mapaBruto || typeof mapaBruto !== 'object' || Array.isArray(mapaBruto)) return limpo;
@@ -22133,7 +24684,6 @@ async function excluirMemoriaCategoria(chave) {
   }
   registrarTombstoneCerebro('memoria', chaveLimpa);
   await salvarDados();
-  agendarSyncCerebroGitHub('memoria');
   return true;
 }
 
@@ -22151,980 +24701,4 @@ function resolverNomeContaParaRegra(contaIdOuNome, contaNomeFallback = '') {
   );
   if (achada && achada.nome) return String(achada.nome).trim();
   return fallback || valor;
-}
-
-function resolverContaLocalParaRegraRemota(regra) {
-  if (!regra || typeof regra !== 'object') return { contaId: '', contaNome: '' };
-  const rawId = String(regra.contaId || '').trim();
-  const rawNome = String(regra.contaNome || '').trim();
-  if (!rawId && !rawNome) return { contaId: '', contaNome: '' };
-
-  const todas = [...(STATE.contas || []), ...(STATE.cartoes || [])];
-
-  // 1) Tenta casar pelo contaId diretamente (id ou nome)
-  if (rawId) {
-    const idLow = rawId.toLowerCase();
-    const porId = todas.find(c =>
-      c && (
-        (c.id && String(c.id).trim().toLowerCase() === idLow) ||
-        (c.nome && String(c.nome).trim().toLowerCase() === idLow)
-      )
-    );
-    if (porId) {
-      return {
-        contaId: String(porId.id || porId.nome).trim(),
-        contaNome: String(porId.nome || rawNome || rawId).trim()
-      };
-    }
-  }
-
-  // 2) Se contaId não existir localmente, tenta remapear por contaNome (case-insensitive)
-  const alvoNome = (rawNome || rawId).toLowerCase();
-  if (alvoNome) {
-    const porNome = todas.find(c => c && c.nome && String(c.nome).trim().toLowerCase() === alvoNome);
-    if (porNome) {
-      return {
-        contaId: String(porNome.id || porNome.nome).trim(),
-        contaNome: String(porNome.nome).trim()
-      };
-    }
-  }
-
-  return {
-    contaId: rawId,
-    contaNome: rawNome || rawId
-  };
-}
-
-function construirPayloadCerebroLocal() {
-  normalizarHierarquiaCategorias();
-  normalizarTitularesContas();
-  normalizarRegrasCategoria();
-  normalizarMemoriaCategorias();
-  const tombstones = normalizarTombstonesCerebro();
-
-  const categorias = (STATE.categorias || [])
-    .filter(c => c && c.nome)
-    .map(c => {
-      const obj = {
-        nome: String(c.nome).trim(),
-        tipo: c.tipo === 'receita' ? 'receita' : 'despesa',
-        subcategorias: Array.isArray(c.subcategorias) ? [...new Set(c.subcategorias.map(s => String(s || '').trim()).filter(Boolean))] : []
-      };
-      if (c.cor) obj.cor = String(c.cor);
-      if (c.icone) obj.icone = String(c.icone);
-      if (Number.isFinite(Number(c.orcamento)) && Number(c.orcamento) > 0) obj.orcamento = Number(c.orcamento);
-      if (c.atualizadoEm) obj.atualizadoEm = String(c.atualizadoEm);
-      return obj;
-    });
-
-  const regrasCategoria = (STATE.regrasCategoria || []).map(r => ({
-    ...r,
-    contaNome: resolverNomeContaParaRegra(r.contaId, r.contaNome),
-    atualizadoEm: String(r.atualizadoEm || r.criadaEm || '')
-  }));
-
-  const memoriaCategorias = {};
-  Object.entries(STATE.memoriaCategorias || {}).forEach(([chave, val]) => {
-    if (!chave || !val || typeof val !== 'object') return;
-    const itemMem = {
-      categoria: String(val.categoria || '').trim(),
-      subcategoria: String(val.subcategoria || '').trim(),
-      tag: String(val.tag || '').trim().replace(/^#+/, ''),
-      usos: Math.max(1, parseInt(val.usos, 10) || 1),
-      atualizadoEm: String(val.atualizadoEm || '')
-    };
-    if (val.origem) itemMem.origem = String(val.origem).trim();
-    memoriaCategorias[chave] = itemMem;
-  });
-
-  return {
-    schemaVersion: 1,
-    atualizadoEm: new Date().toISOString(),
-    categorias,
-    regrasCategoria,
-    memoriaCategorias,
-    titularesContas: normalizarTitularesContas(),
-    tombstones: {
-      categorias: { ...tombstones.categorias },
-      regras: { ...tombstones.regras },
-      memoria: { ...tombstones.memoria }
-    }
-  };
-}
-
-function chaveSemanticaRegraCerebro(r) {
-  const padrao = normalizarTextoSemAcento(r && r.padrao);
-  const modo = (r && r.modoMatch) || 'contem';
-  const tipo = (r && r.tipo) || 'todos';
-  const cat = normalizarTextoSemAcento(montarCategoriaCompletaAutoCat(r && r.categoria, r && r.subcategoria));
-  const conds = normalizarCondicoesRegra(r && r.condicoes);
-  if (conds.length > 0) {
-    const op = (r && r.operadorLogico === 'OR') ? 'OR' : 'AND';
-    const sigConds = conds.map(c => `${c.campo}:${c.operador}:${normalizarTextoSemAcento(String(c.valor))}`).join(';');
-    return `${op}|${sigConds}|${cat}`;
-  }
-  return `${padrao}|${modo}|${tipo}|${cat}`;
-}
-
-function normalizarRegraParaMergeCerebro(r, ehRemota) {
-  if (!r || typeof r !== 'object' || !String(r.categoria || '').trim()) return null;
-  const condicoesNorm = normalizarCondicoesRegra(r.condicoes);
-  const padraoBruto = String(r.padrao || '').trim();
-  if (!padraoBruto && condicoesNorm.length === 0) return null;
-  const parsed = extrairMacroESubcategoria(r.categoria);
-  const macro = r.subcategoria ? (parsed.temSub ? parsed.macro : String(r.categoria).trim()) : parsed.macro;
-  const sub = r.subcategoria ? String(r.subcategoria).trim() : (parsed.temSub ? parsed.sub : '');
-  const primeiraDesc = condicoesNorm.find(c => c.campo === 'descricao');
-  const padraoResolvido = padraoBruto || (primeiraDesc ? primeiraDesc.valor : (String(r.nome || '').trim() || formatarCondicaoRegraTexto(condicoesNorm[0])));
-  const modo = (r.modoMatch === 'exato' || r.modoMatch === 'comeca_com' || r.modoMatch === 'contem') ? r.modoMatch : (primeiraDesc ? primeiraDesc.operador : 'contem');
-  const tipo = (r.tipo === 'despesa' || r.tipo === 'receita' || r.tipo === 'todos') ? r.tipo : 'todos';
-  const operadorLogico = r.operadorLogico === 'OR' ? 'OR' : 'AND';
-  const vMin = (r.valorMin !== null && r.valorMin !== undefined && r.valorMin !== '' && Number.isFinite(Number(r.valorMin))) ? Number(r.valorMin) : null;
-  const vMax = (r.valorMax !== null && r.valorMax !== undefined && r.valorMax !== '' && Number.isFinite(Number(r.valorMax))) ? Number(r.valorMax) : null;
-  const prio = Number.isFinite(Number(r.prioridade)) ? Number(r.prioridade) : 100;
-  const tagLimpa = String(r.tag || '').trim().replace(/^#+/, '');
-  const criadaEm = String(r.criadaEm || r.atualizadoEm || '');
-  const atualizadoEm = String(r.atualizadoEm || criadaEm || '');
-  const contaMapeada = ehRemota
-    ? resolverContaLocalParaRegraRemota(r)
-    : {
-        contaId: String(r.contaId || '').trim(),
-        contaNome: resolverNomeContaParaRegra(r.contaId, r.contaNome)
-      };
-
-  return {
-    id: String(r.id || uid()),
-    nome: String(r.nome || '').trim(),
-    ativa: r.ativa !== false,
-    prioridade: prio,
-    padrao: padraoResolvido,
-    modoMatch: modo,
-    tipo,
-    operadorLogico,
-    condicoes: condicoesNorm,
-    contaId: contaMapeada.contaId,
-    contaNome: contaMapeada.contaNome,
-    valorMin: vMin,
-    valorMax: vMax,
-    categoria: macro,
-    subcategoria: sub,
-    tag: tagLimpa,
-    apelidoDescricao: String(r.apelidoDescricao || '').trim(),
-    criadaEm,
-    atualizadoEm,
-    usos: Math.max(0, parseInt(r.usos, 10) || 0)
-  };
-}
-
-function assinaturaCanonicaCerebro(payload, ignorarContaIdLocal = false) {
-  if (!payload || typeof payload !== 'object') return '';
-  const cats = (Array.isArray(payload.categorias) ? payload.categorias : [])
-    .filter(c => c && c.nome)
-    .map(c => ({
-      k: chaveTombstoneCategoria(c.tipo, c.nome),
-      nome: String(c.nome).trim(),
-      tipo: c.tipo === 'receita' ? 'receita' : 'despesa',
-      cor: c.cor || '',
-      icone: c.icone || '',
-      orcamento: Number.isFinite(Number(c.orcamento)) && Number(c.orcamento) > 0 ? Number(c.orcamento) : 0,
-      subs: [...new Set((Array.isArray(c.subcategorias) ? c.subcategorias : []).map(s => String(s || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
-    }))
-    .sort((a, b) => a.k.localeCompare(b.k));
-
-  const regras = (Array.isArray(payload.regrasCategoria) ? payload.regrasCategoria : [])
-    .filter(r => r && r.categoria && (r.padrao || normalizarCondicoesRegra(r.condicoes).length > 0))
-    .map(r => ({
-      id: String(r.id || ''),
-      nome: String(r.nome || '').trim(),
-      ativa: r.ativa !== false,
-      prioridade: Number.isFinite(Number(r.prioridade)) ? Number(r.prioridade) : 100,
-      padrao: String(r.padrao || '').trim(),
-      modoMatch: r.modoMatch || 'contem',
-      tipo: r.tipo || 'todos',
-      operadorLogico: r.operadorLogico === 'OR' ? 'OR' : 'AND',
-      condicoes: normalizarCondicoesRegra(r.condicoes),
-      conta: ignorarContaIdLocal
-        ? String(r.contaNome || r.contaId || '').trim().toLowerCase()
-        : `${String(r.contaId || '').trim()}|${String(r.contaNome || '').trim().toLowerCase()}`,
-      valorMin: r.valorMin ?? null,
-      valorMax: r.valorMax ?? null,
-      categoria: String(r.categoria).trim(),
-      subcategoria: String(r.subcategoria || '').trim(),
-      tag: String(r.tag || '').trim(),
-      apelidoDescricao: String(r.apelidoDescricao || '').trim(),
-      usos: Math.max(0, parseInt(r.usos, 10) || 0)
-    }))
-    .sort((a, b) => a.id.localeCompare(b.id) || a.padrao.localeCompare(b.padrao));
-
-  const memEntries = Object.entries(payload.memoriaCategorias || {})
-    .filter(([, v]) => v && typeof v === 'object' && v.categoria)
-    .map(([k, v]) => [k, {
-      categoria: String(v.categoria || '').trim(),
-      subcategoria: String(v.subcategoria || '').trim(),
-      tag: String(v.tag || '').trim(),
-      usos: Math.max(1, parseInt(v.usos, 10) || 1),
-      atualizadoEm: String(v.atualizadoEm || '')
-    }])
-    .sort((a, b) => a[0].localeCompare(b[0]));
-
-  const tombs = normalizarTombstonesCerebro(payload.tombstones || payload.tombstonesCerebro || {});
-  const tombsOrd = {
-    categorias: Object.entries(tombs.categorias).sort((a, b) => a[0].localeCompare(b[0])),
-    regras: Object.entries(tombs.regras).sort((a, b) => a[0].localeCompare(b[0])),
-    memoria: Object.entries(tombs.memoria).sort((a, b) => a[0].localeCompare(b[0]))
-  };
-  const titularesOrd = Array.isArray(payload.titularesContas)
-    ? [...new Set(payload.titularesContas.map(t => normalizarTextoSemAcento(t)).filter(Boolean))].sort()
-    : [];
-
-  return JSON.stringify({ cats, regras, memEntries, titularesOrd, tombsOrd });
-}
-
-function mesclarCerebroCategorias(localBruto, remotoBruto) {
-  const local = (localBruto && typeof localBruto === 'object')
-    ? localBruto
-    : { categorias: [], regrasCategoria: [], memoriaCategorias: {}, tombstones: {} };
-  const temRemoto = Boolean(remotoBruto && typeof remotoBruto === 'object');
-  const remoto = temRemoto
-    ? remotoBruto
-    : { categorias: [], regrasCategoria: [], memoriaCategorias: {}, tombstones: {} };
-
-  // 1) Mescla tombstones mantendo sempre o timestamp de exclusão mais recente
-  const tombsLoc = normalizarTombstonesCerebro(local.tombstones || local.tombstonesCerebro || {});
-  const tombsRem = normalizarTombstonesCerebro(remoto.tombstones || remoto.tombstonesCerebro || {});
-  const tombstones = { categorias: {}, regras: {}, memoria: {} };
-  ['categorias', 'regras', 'memoria'].forEach(secao => {
-    const todasChaves = new Set([...Object.keys(tombsLoc[secao]), ...Object.keys(tombsRem[secao])]);
-    todasChaves.forEach(k => {
-      const a = tombsLoc[secao][k] || '';
-      const b = tombsRem[secao][k] || '';
-      const vencedor = a >= b ? a : b;
-      if (vencedor) tombstones[secao][k] = vencedor;
-    });
-  });
-
-  // 2) Mescla Categorias (preservando macros e subcategorias de ambos os lados sem duplicatas + respeitando tombstones)
-  const mapaCatLocal = new Map();
-  (Array.isArray(local.categorias) ? local.categorias : []).forEach(c => {
-    if (!c || !c.nome) return;
-    const chave = chaveTombstoneCategoria(c.tipo, c.nome);
-    if (!mapaCatLocal.has(chave)) mapaCatLocal.set(chave, c);
-  });
-
-  const mapaCatRem = new Map();
-  (Array.isArray(remoto.categorias) ? remoto.categorias : []).forEach(c => {
-    if (!c || !c.nome) return;
-    const chave = chaveTombstoneCategoria(c.tipo, c.nome);
-    if (!mapaCatRem.has(chave)) mapaCatRem.set(chave, c);
-  });
-
-  const chavesCats = [...new Set([...mapaCatLocal.keys(), ...mapaCatRem.keys()])];
-  const categoriasMescladas = [];
-  let categoriasAtualizadas = 0;
-
-  chavesCats.forEach(chaveMacro => {
-    const cLoc = mapaCatLocal.get(chaveMacro) || null;
-    const cRem = mapaCatRem.get(chaveMacro) || null;
-    const tombMacro = tombstones.categorias[chaveMacro] || '';
-
-    const locSobrevive = Boolean(cLoc) && (!tombMacro || String(cLoc.atualizadoEm || '') > tombMacro);
-    const remSobrevive = Boolean(cRem) && (!tombMacro || String(cRem.atualizadoEm || '') > tombMacro);
-
-    if (!locSobrevive && !remSobrevive) {
-      if (cLoc && !locSobrevive && temRemoto) categoriasAtualizadas += 1;
-      return;
-    }
-
-    const vLoc = locSobrevive ? cLoc : null;
-    const vRem = remSobrevive ? cRem : null;
-    if (tombMacro) {
-      // Categoria foi recriada depois do tombstone
-      delete tombstones.categorias[chaveMacro];
-    }
-
-    const tsLoc = String((vLoc && vLoc.atualizadoEm) || '');
-    const tsRem = String((vRem && vRem.atualizadoEm) || '');
-    const remVenceEscalares = !vLoc || (Boolean(vRem) && tsRem > tsLoc);
-    const base = remVenceEscalares ? vRem : vLoc;
-    const outra = remVenceEscalares ? vLoc : vRem;
-
-    const nomeFinal = String(base.nome).trim();
-    const tipoFinal = base.tipo === 'receita' ? 'receita' : 'despesa';
-
-    // Mescla subcategorias por nome normalizado respeitando tombstones de subcategoria
-    const mapaSubs = new Map();
-    const avaliarSubsDe = (catFonte) => {
-      if (!catFonte || !Array.isArray(catFonte.subcategorias)) return;
-      const tsFonte = String(catFonte.atualizadoEm || '');
-      catFonte.subcategorias.forEach(subRaw => {
-        const subLimpa = String(subRaw || '').trim();
-        if (!subLimpa) return;
-        const subNorm = normalizarTextoSemAcento(subLimpa);
-        const chaveTombSub = chaveTombstoneSubcategoria(tipoFinal, nomeFinal, subLimpa);
-        const tombSub = tombstones.categorias[chaveTombSub] || '';
-        if (tombSub && tsFonte <= tombSub) return;
-        if (tombSub && tsFonte > tombSub) {
-          delete tombstones.categorias[chaveTombSub];
-        }
-        if (!mapaSubs.has(subNorm)) mapaSubs.set(subNorm, subLimpa);
-      });
-    };
-
-    // Ordem: lado vencedor primeiro para preservar capitalização mais recente
-    avaliarSubsDe(base);
-    avaliarSubsDe(outra);
-
-    const mesclada = {
-      nome: nomeFinal,
-      tipo: tipoFinal,
-      subcategorias: [...mapaSubs.values()]
-    };
-    const corFinal = base.cor || (outra && outra.cor) || undefined;
-    const iconeFinal = base.icone || (outra && outra.icone) || undefined;
-    let orcFinal;
-    if (base.orcamento !== undefined && base.orcamento !== null && Number(base.orcamento) > 0) {
-      orcFinal = Number(base.orcamento);
-    } else if (tsRem === tsLoc && outra && outra.orcamento !== undefined && outra.orcamento !== null && Number(outra.orcamento) > 0) {
-      orcFinal = Number(outra.orcamento);
-    }
-    if (corFinal) mesclada.cor = String(corFinal);
-    if (iconeFinal) mesclada.icone = String(iconeFinal);
-    if (Number.isFinite(orcFinal) && orcFinal > 0) mesclada.orcamento = orcFinal;
-    const tsFinalCat = tsRem >= tsLoc ? tsRem : tsLoc;
-    if (tsFinalCat) mesclada.atualizadoEm = tsFinalCat;
-
-    categoriasMescladas.push(mesclada);
-
-    if (vRem) {
-      if (!vLoc) {
-        categoriasAtualizadas += 1;
-      } else {
-        const subsLocSet = new Set((vLoc.subcategorias || []).map(s => normalizarTextoSemAcento(s)));
-        const mudouSub = mesclada.subcategorias.length !== subsLocSet.size
-          || mesclada.subcategorias.some(s => !subsLocSet.has(normalizarTextoSemAcento(s)));
-        const mudouMeta = (mesclada.cor || '') !== (vLoc.cor || '')
-          || (mesclada.icone || '') !== (vLoc.icone || '')
-          || (mesclada.orcamento || 0) !== (Number(vLoc.orcamento) || 0);
-        if (mudouSub || mudouMeta) categoriasAtualizadas += 1;
-      }
-    }
-  });
-
-  // 3) Mescla Regras de Auto-Categorização por ID + deduplicação semântica + remapeamento de contaId por contaNome
-  const regrasLocNorm = (Array.isArray(local.regrasCategoria) ? local.regrasCategoria : [])
-    .map(r => normalizarRegraParaMergeCerebro(r, false))
-    .filter(Boolean);
-  const regrasRemNorm = (Array.isArray(remoto.regrasCategoria) ? remoto.regrasCategoria : [])
-    .map(r => normalizarRegraParaMergeCerebro(r, true))
-    .filter(Boolean);
-
-  const porIdRegra = new Map();
-  const idsRegrasLocaisAntes = new Map();
-
-  regrasLocNorm.forEach(r => {
-    idsRegrasLocaisAntes.set(r.id, r);
-    const tomb = tombstones.regras[r.id] || '';
-    const ts = r.atualizadoEm || r.criadaEm || '';
-    if (tomb && ts < tomb) return;
-    if (tomb && ts > tomb) delete tombstones.regras[r.id];
-    porIdRegra.set(r.id, { regra: r, veioRemoto: false });
-  });
-
-  regrasRemNorm.forEach(rRem => {
-    const tomb = tombstones.regras[rRem.id] || '';
-    const tsRem = rRem.atualizadoEm || rRem.criadaEm || '';
-    if (tomb && tsRem < tomb) return;
-    if (tomb && tsRem > tomb) delete tombstones.regras[rRem.id];
-
-    const existente = porIdRegra.get(rRem.id);
-    if (!existente) {
-      porIdRegra.set(rRem.id, { regra: rRem, veioRemoto: true });
-    } else {
-      const rLoc = existente.regra;
-      const tsLoc = rLoc.atualizadoEm || rLoc.criadaEm || '';
-      const usosMax = Math.max(Number(rLoc.usos) || 0, Number(rRem.usos) || 0);
-      if (tsRem > tsLoc) {
-        porIdRegra.set(rRem.id, {
-          regra: { ...rRem, usos: usosMax },
-          veioRemoto: true
-        });
-      } else {
-        porIdRegra.set(rRem.id, {
-          regra: { ...rLoc, usos: usosMax, contaNome: rLoc.contaNome || rRem.contaNome || '' },
-          veioRemoto: usosMax > (Number(rLoc.usos) || 0)
-        });
-      }
-    }
-  });
-
-  // Deduplicação semântica (padrao + modoMatch + tipo + categoria/subcategoria)
-  const porSemantica = new Map();
-  porIdRegra.forEach(({ regra, veioRemoto }) => {
-    const chaveSem = chaveSemanticaRegraCerebro(regra);
-    const prev = porSemantica.get(chaveSem);
-    if (!prev) {
-      porSemantica.set(chaveSem, { regra, veioRemoto });
-      return;
-    }
-    const tsPrev = prev.regra.atualizadoEm || prev.regra.criadaEm || '';
-    const tsAtual = regra.atualizadoEm || regra.criadaEm || '';
-    const usosMax = Math.max(Number(prev.regra.usos) || 0, Number(regra.usos) || 0);
-    if (tsAtual > tsPrev) {
-      porSemantica.set(chaveSem, {
-        regra: { ...regra, usos: usosMax },
-        veioRemoto: veioRemoto || prev.veioRemoto
-      });
-    } else {
-      porSemantica.set(chaveSem, {
-        regra: { ...prev.regra, usos: usosMax },
-        veioRemoto: prev.veioRemoto || (usosMax > (Number(prev.regra.usos) || 0))
-      });
-    }
-  });
-
-  const regrasMescladas = [];
-  let regrasAtualizadas = 0;
-  porSemantica.forEach(({ regra, veioRemoto }) => {
-    regrasMescladas.push(regra);
-    if (veioRemoto) {
-      const ant = idsRegrasLocaisAntes.get(regra.id);
-      if (!ant || JSON.stringify({ ...ant, contaId: '' }) !== JSON.stringify({ ...regra, contaId: '' })) {
-        regrasAtualizadas += 1;
-      }
-    }
-  });
-  // Conta regras locais removidas via tombstone vindo do remoto
-  idsRegrasLocaisAntes.forEach((_rAnt, rid) => {
-    if (!regrasMescladas.some(r => r.id === rid) && tombsRem.regras[rid]) {
-      regrasAtualizadas += 1;
-    }
-  });
-
-  // 4) Mescla Memória Silenciosa (tipo::nucleo) por timestamp mais recente + tombstones
-  const memLoc = (local.memoriaCategorias && typeof local.memoriaCategorias === 'object') ? local.memoriaCategorias : {};
-  const memRem = (remoto.memoriaCategorias && typeof remoto.memoriaCategorias === 'object') ? remoto.memoriaCategorias : {};
-  const todasChavesMem = new Set([...Object.keys(memLoc), ...Object.keys(memRem)]);
-  const memoriaMesclada = {};
-  let memoriasAtualizadas = 0;
-
-  todasChavesMem.forEach(chave => {
-    const mLoc = (memLoc[chave] && typeof memLoc[chave] === 'object' && memLoc[chave].categoria) ? memLoc[chave] : null;
-    const mRem = (memRem[chave] && typeof memRem[chave] === 'object' && memRem[chave].categoria) ? memRem[chave] : null;
-    const tomb = tombstones.memoria[chave] || '';
-
-    const locValido = Boolean(mLoc) && (!tomb || String(mLoc.atualizadoEm || '') > tomb);
-    const remValido = Boolean(mRem) && (!tomb || String(mRem.atualizadoEm || '') > tomb);
-
-    if (!locValido && !remValido) {
-      if (mLoc && !locValido && tombsRem.memoria[chave]) memoriasAtualizadas += 1;
-      return;
-    }
-
-    if (tomb) delete tombstones.memoria[chave];
-
-    const vLoc = locValido ? mLoc : null;
-    const vRem = remValido ? mRem : null;
-    const tsLoc = String((vLoc && vLoc.atualizadoEm) || '');
-    const tsRem = String((vRem && vRem.atualizadoEm) || '');
-
-    if (vRem && (!vLoc || tsRem > tsLoc)) {
-      const usosMax = Math.max(parseInt(vLoc && vLoc.usos, 10) || 1, parseInt(vRem.usos, 10) || 1);
-      const itemMem = {
-        categoria: String(vRem.categoria || '').trim(),
-        subcategoria: String(vRem.subcategoria || '').trim(),
-        tag: String(vRem.tag || '').trim().replace(/^#+/, ''),
-        usos: usosMax,
-        atualizadoEm: tsRem || new Date().toISOString()
-      };
-      if (vRem.origem) itemMem.origem = String(vRem.origem).trim();
-      memoriaMesclada[chave] = itemMem;
-      if (
-        !vLoc ||
-        vLoc.categoria !== memoriaMesclada[chave].categoria ||
-        (vLoc.subcategoria || '') !== memoriaMesclada[chave].subcategoria ||
-        (vLoc.tag || '') !== memoriaMesclada[chave].tag
-      ) {
-        memoriasAtualizadas += 1;
-      }
-    } else if (vLoc) {
-      const usosMax = Math.max(parseInt(vLoc.usos, 10) || 1, parseInt(vRem && vRem.usos, 10) || 1);
-      const itemMem = {
-        categoria: String(vLoc.categoria || '').trim(),
-        subcategoria: String(vLoc.subcategoria || '').trim(),
-        tag: String(vLoc.tag || '').trim().replace(/^#+/, ''),
-        usos: usosMax,
-        atualizadoEm: tsLoc || new Date().toISOString()
-      };
-      if (vLoc.origem) itemMem.origem = String(vLoc.origem).trim();
-      memoriaMesclada[chave] = itemMem;
-    }
-  });
-
-  // 5) Mescla titularesContas (união preservando nomes únicos)
-  const titLoc = Array.isArray(local.titularesContas) ? local.titularesContas : [];
-  const titRem = Array.isArray(remoto.titularesContas) ? remoto.titularesContas : [];
-  const titularesMesclados = normalizarTitularesContas([...titLoc, ...titRem]);
-
-  const mesclado = {
-    schemaVersion: 1,
-    atualizadoEm: new Date().toISOString(),
-    categorias: categoriasMescladas,
-    regrasCategoria: regrasMescladas,
-    memoriaCategorias: memoriaMesclada,
-    titularesContas: titularesMesclados,
-    tombstones
-  };
-
-  const sigLocal = assinaturaCanonicaCerebro(local, false);
-  const sigMescladoLocal = assinaturaCanonicaCerebro(mesclado, false);
-  const sigRemoto = temRemoto ? assinaturaCanonicaCerebro(remoto, true) : '';
-  const sigMescladoRemoto = assinaturaCanonicaCerebro(mesclado, true);
-
-  const houveAlteracaoLocal = sigLocal !== sigMescladoLocal;
-  const houveAlteracaoRemota = !temRemoto || (sigRemoto !== sigMescladoRemoto);
-  const novidadesRecebidas = categoriasAtualizadas + regrasAtualizadas + memoriasAtualizadas;
-
-  return {
-    mesclado,
-    novidadesRecebidas,
-    categoriasAtualizadas,
-    regrasAtualizadas,
-    memoriasAtualizadas,
-    houveAlteracaoRemota,
-    houveAlteracaoLocal
-  };
-}
-
-function formatarHoraCurtaHHMM(isoOuDate) {
-  try {
-    const dt = isoOuDate ? new Date(isoOuDate) : new Date();
-    if (Number.isNaN(dt.getTime())) return '';
-    return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
-  } catch (e) {
-    return '';
-  }
-}
-
-function atualizarUISyncCerebroGist() {
-  const badge = document.getElementById('gist-sync-status-badge');
-  const btnSync = document.getElementById('btn-gist-sync-agora');
-  const metaBar = document.getElementById('gist-sync-meta-bar');
-  const idDisplay = document.getElementById('gist-sync-id-display');
-  const tokDisplay = document.getElementById('gist-sync-token-display');
-  const btnCopiar = document.getElementById('btn-gist-copiar-id');
-
-  const st = _estadoSyncCerebroUI;
-  const ultimoISO = st.ultimoSync || (STATE.config && STATE.config.ultimoSyncCerebroGitHub) || null;
-  const horaFmt = ultimoISO ? formatarHoraCurtaHHMM(ultimoISO) : '';
-
-  if (badge) {
-    badge.className = 'badge gist-status-badge';
-    if (!st.configurado) {
-      badge.classList.add('gist-status-idle');
-      badge.textContent = 'Não configurado';
-      badge.title = 'Configure seu Personal Access Token no .env para ativar a sincronização.';
-    } else if (st.status === 'sincronizando') {
-      badge.classList.add('gist-status-syncing');
-      badge.textContent = 'Sincronizando...';
-      badge.title = 'Sincronizando categorias, regras e memória com o GitHub Gist Privado...';
-    } else if (st.status === 'erro') {
-      badge.classList.add('gist-status-err');
-      badge.textContent = 'Offline / Erro';
-      badge.title = st.erro || 'Falha na última sincronização com o GitHub Gist.';
-    } else {
-      badge.classList.add('gist-status-ok');
-      badge.textContent = horaFmt ? `Conectado · Sincronizado às ${horaFmt}` : 'Conectado';
-      badge.title = st.gistId ? `Gist privado conectado: ${st.gistId}` : 'Conectado ao GitHub (Gist será criado na primeira sincronização)';
-    }
-  }
-
-  if (btnSync) {
-    btnSync.disabled = !st.configurado || st.status === 'sincronizando';
-  }
-
-  if (metaBar) {
-    if (st.configurado) {
-      metaBar.classList.remove('oculto');
-      if (idDisplay) {
-        idDisplay.textContent = st.gistId || 'Aguardando 1ª sincronização';
-        idDisplay.title = st.gistId ? `Gist ID: ${st.gistId}` : 'O Gist privado será criado ou localizado automaticamente';
-      }
-      if (tokDisplay) {
-        tokDisplay.textContent = st.tokenMascarado ? `· Token: ${st.tokenMascarado}` : '';
-      }
-      if (btnCopiar) {
-        btnCopiar.disabled = !st.gistId;
-      }
-    } else {
-      metaBar.classList.add('oculto');
-    }
-  }
-}
-
-async function atualizarStatusGistDoBackend() {
-  if (!window.electronAPI || typeof window.electronAPI.gistStatus !== 'function') {
-    _estadoSyncCerebroUI.configurado = false;
-    _estadoSyncCerebroUI.status = 'nao_configurado';
-    atualizarUISyncCerebroGist();
-    return { ok: false, configurado: false, gistId: null, tokenMascarado: null };
-  }
-  try {
-    const res = await window.electronAPI.gistStatus();
-    _estadoSyncCerebroUI.configurado = Boolean(res && res.configurado);
-    _estadoSyncCerebroUI.gistId = (res && res.gistId) || null;
-    _estadoSyncCerebroUI.tokenMascarado = (res && res.tokenMascarado) || null;
-    if (!_estadoSyncCerebroUI.configurado) {
-      _estadoSyncCerebroUI.status = 'nao_configurado';
-      _estadoSyncCerebroUI.erro = null;
-    } else if (_estadoSyncCerebroUI.status === 'nao_configurado') {
-      _estadoSyncCerebroUI.status = 'conectado';
-    }
-    atualizarUISyncCerebroGist();
-    return res;
-  } catch (e) {
-    return { ok: false, configurado: false, gistId: null, tokenMascarado: null };
-  }
-}
-
-function oferecerReprocessamentoPosSyncCerebro(novidadesRecebidas, qtdPendentes) {
-  const el = document.getElementById('toast-aprendizado-regra');
-  const msgEl = document.getElementById('toast-aprendizado-msg');
-  const actEl = document.getElementById('toast-aprendizado-actions');
-  if (!el || !msgEl || !actEl) {
-    toast(`${novidadesRecebidas} regra(s)/categoria(s) recebida(s) do GitHub.`, 'ok');
-    return;
-  }
-
-  msgEl.innerHTML = `<strong>${novidadesRecebidas}</strong> regra(s)/categoria(s) recebida(s) do GitHub. Reprocessar <strong>${qtdPendentes}</strong> lançamento(s) pendente(s) agora?`;
-  actEl.innerHTML = `
-    <button type="button" class="btn btn-sm btn-primary" onclick="executarReprocessamentoPosSyncCerebro()">
-      <i class="ti ti-wand"></i> Reprocessar pendentes agora
-    </button>
-    <button type="button" class="btn btn-sm" onclick="fecharToastAprendizadoRegra()">Depois</button>
-  `;
-  el.classList.remove('oculto');
-  clearTimeout(_aprendizadoRegraTimer);
-  _aprendizadoRegraTimer = setTimeout(() => fecharToastAprendizadoRegra(), 15000);
-}
-
-async function executarReprocessamentoPosSyncCerebro() {
-  fecharToastAprendizadoRegra();
-  return autoClassificarPendentesTriagem();
-}
-
-async function sincronizarCerebroGitHub({ silencioso = false, motivo = 'manual' } = {}) {
-  if (!window.electronAPI || typeof window.electronAPI.gistPull !== 'function' || typeof window.electronAPI.gistPush !== 'function') {
-    if (!silencioso) toast('A sincronização via GitHub Gist (.env) está disponível no app desktop Electron.', 'err');
-    return { ok: false, naoSuportado: true };
-  }
-
-  if (syncCerebroEmAndamento) {
-    if (motivo !== 'startup') _syncCerebroPendenteAposAtual = true;
-    return { ok: false, emAndamento: true };
-  }
-
-  syncCerebroEmAndamento = true;
-  const statusAnterior = _estadoSyncCerebroUI.status;
-  _estadoSyncCerebroUI.status = 'sincronizando';
-  _estadoSyncCerebroUI.erro = null;
-  atualizarUISyncCerebroGist();
-
-  try {
-    const novasHidratadas = hidratarMemoriaDoHistorico();
-    if (novasHidratadas > 0) {
-      try { persistirStateNoLocalStorage(); } catch (e) {}
-    }
-
-    const pullRes = await window.electronAPI.gistPull();
-    if (!pullRes || pullRes.naoConfigurado) {
-      _estadoSyncCerebroUI.configurado = false;
-      _estadoSyncCerebroUI.status = 'nao_configurado';
-      _estadoSyncCerebroUI.gistId = null;
-      atualizarUISyncCerebroGist();
-      if (!silencioso) toast('Configure seu Personal Access Token do GitHub (.env) antes de sincronizar.', 'err');
-      return { ok: false, naoConfigurado: true };
-    }
-
-    if (!pullRes.ok) {
-      _estadoSyncCerebroUI.configurado = true;
-      _estadoSyncCerebroUI.status = 'erro';
-      _estadoSyncCerebroUI.erro = pullRes.erro || 'Falha ao consultar GitHub Gist.';
-      atualizarUISyncCerebroGist();
-      if (!silencioso) toast(pullRes.erro || 'Não foi possível sincronizar com o GitHub Gist.', 'err');
-      return pullRes;
-    }
-
-    _estadoSyncCerebroUI.configurado = true;
-    if (pullRes.gistId) _estadoSyncCerebroUI.gistId = pullRes.gistId;
-
-    const payloadLocal = construirPayloadCerebroLocal();
-    const payloadRemoto = (pullRes.encontrado && pullRes.payload && typeof pullRes.payload === 'object')
-      ? pullRes.payload
-      : null;
-
-    const mergeRes = mesclarCerebroCategorias(payloadLocal, payloadRemoto);
-
-    if (mergeRes.houveAlteracaoLocal) {
-      STATE.categorias = mergeRes.mesclado.categorias;
-      STATE.regrasCategoria = mergeRes.mesclado.regrasCategoria;
-      STATE.memoriaCategorias = mergeRes.mesclado.memoriaCategorias;
-      if (Array.isArray(mergeRes.mesclado.titularesContas) && mergeRes.mesclado.titularesContas.length > 0) {
-        STATE.titularesContas = mergeRes.mesclado.titularesContas;
-      }
-      STATE.tombstonesCerebro = mergeRes.mesclado.tombstones;
-      normalizarHierarquiaCategorias();
-      normalizarTitularesContas();
-      normalizarRegrasCategoria();
-      normalizarMemoriaCategorias();
-      normalizarTombstonesCerebro();
-      await salvarDados();
-      if (typeof renderRegrasCategoriaConfig === 'function') renderRegrasCategoriaConfig();
-      if (document.getElementById('page-config')?.classList.contains('active')) renderConfig();
-      else renderPaginaAtiva();
-      if (typeof atualizarContagemTriagem === 'function') atualizarContagemTriagem();
-    }
-
-    let gistIdFinal = pullRes.gistId || _estadoSyncCerebroUI.gistId || null;
-    let pushEnviado = false;
-
-    if (!pullRes.encontrado || mergeRes.houveAlteracaoRemota) {
-      const payloadParaPush = {
-        ...mergeRes.mesclado,
-        schemaVersion: 1,
-        atualizadoEm: new Date().toISOString()
-      };
-      const pushRes = await window.electronAPI.gistPush(payloadParaPush);
-      if (!pushRes || !pushRes.ok) {
-        _estadoSyncCerebroUI.status = 'erro';
-        _estadoSyncCerebroUI.erro = (pushRes && pushRes.erro) || 'Falha ao enviar dados ao GitHub Gist.';
-        atualizarUISyncCerebroGist();
-        if (!silencioso) toast(_estadoSyncCerebroUI.erro, 'err');
-        return pushRes || { ok: false, erro: _estadoSyncCerebroUI.erro };
-      }
-      pushEnviado = true;
-      if (pushRes.gistId) gistIdFinal = pushRes.gistId;
-    }
-
-    const agoraISO = new Date().toISOString();
-    if (!STATE.config) STATE.config = {};
-    STATE.config.ultimoSyncCerebroGitHub = agoraISO;
-    try { persistirStateNoLocalStorage(); } catch (e) {}
-
-    _estadoSyncCerebroUI.gistId = gistIdFinal;
-    _estadoSyncCerebroUI.ultimoSync = agoraISO;
-    _estadoSyncCerebroUI.status = 'conectado';
-    _estadoSyncCerebroUI.erro = null;
-    atualizarUISyncCerebroGist();
-
-    const qtdPendentes = typeof obterLancamentosPendentesTriagem === 'function'
-      ? obterLancamentosPendentesTriagem().length
-      : 0;
-
-    if (mergeRes.novidadesRecebidas > 0 && qtdPendentes > 0) {
-      oferecerReprocessamentoPosSyncCerebro(mergeRes.novidadesRecebidas, qtdPendentes);
-    } else if (!silencioso) {
-      toast(
-        `Sincronizado · ${mergeRes.regrasAtualizadas} regra(s) e ${mergeRes.memoriasAtualizadas} memória(s) atualizadas`,
-        'ok'
-      );
-    }
-
-    return {
-      ok: true,
-      gistId: gistIdFinal,
-      pushEnviado,
-      ...mergeRes
-    };
-  } catch (err) {
-    _estadoSyncCerebroUI.status = statusAnterior === 'nao_configurado' ? 'nao_configurado' : 'erro';
-    _estadoSyncCerebroUI.erro = (err && err.message) || 'Erro inesperado na sincronização GitHub Gist.';
-    atualizarUISyncCerebroGist();
-    if (!silencioso) toast(_estadoSyncCerebroUI.erro, 'err');
-    return { ok: false, erro: _estadoSyncCerebroUI.erro };
-  } finally {
-    syncCerebroEmAndamento = false;
-    if (_syncCerebroPendenteAposAtual) {
-      _syncCerebroPendenteAposAtual = false;
-      agendarSyncCerebroGitHub('pendente');
-    }
-  }
-}
-
-function agendarSyncCerebroGitHub(motivo = 'auto') {
-  if (!window.electronAPI || typeof window.electronAPI.gistPull !== 'function') return;
-  if (!_estadoSyncCerebroUI.configurado) return;
-  clearTimeout(_timerDebounceSyncCerebro);
-  _timerDebounceSyncCerebro = setTimeout(() => {
-    _timerDebounceSyncCerebro = null;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      _estadoSyncCerebroUI.status = 'erro';
-      _estadoSyncCerebroUI.erro = 'Sem conexão com a internet (sincronizará automaticamente ao reconectar).';
-      atualizarUISyncCerebroGist();
-      return;
-    }
-    sincronizarCerebroGitHub({ silencioso: true, motivo }).catch(() => {});
-  }, 5000);
-}
-
-async function inicializarSyncCerebroGitHub() {
-  const st = await atualizarStatusGistDoBackend();
-  if (!window._cofinGistOnlineBound && typeof window.addEventListener === 'function') {
-    window._cofinGistOnlineBound = true;
-    window.addEventListener('online', () => {
-      if (_estadoSyncCerebroUI.configurado) {
-        sincronizarCerebroGitHub({ silencioso: true, motivo: 'reconnect' }).catch(() => {});
-      }
-    });
-  }
-  if (st && st.configurado) {
-    // Executa em segundo plano sem travar a abertura do aplicativo
-    setTimeout(() => {
-      sincronizarCerebroGitHub({ silencioso: true, motivo: 'startup' }).catch(() => {});
-    }, 600);
-  }
-}
-
-async function abrirModalConfigGist() {
-  if (!window.electronAPI || typeof window.electronAPI.gistStatus !== 'function') {
-    toast('A configuração do GitHub Gist (.env) está disponível apenas no app desktop Electron.', 'err');
-    return;
-  }
-  const st = await atualizarStatusGistDoBackend();
-  const inpToken = document.getElementById('gist-modal-token');
-  const inpId = document.getElementById('gist-modal-id');
-  const hintTok = document.getElementById('gist-modal-token-hint');
-  const fb = document.getElementById('gist-modal-feedback');
-  const btnDesc = document.getElementById('btn-gist-desconectar');
-
-  if (inpToken) {
-    inpToken.value = '';
-    inpToken.placeholder = st && st.configurado && st.tokenMascarado
-      ? `Atual: ${st.tokenMascarado} (deixe vazio para manter)`
-      : 'ghp_... ou github_pat_...';
-  }
-  if (inpId) inpId.value = (st && st.gistId) || '';
-  if (hintTok) {
-    hintTok.innerHTML = st && st.configurado
-      ? 'Token já gravado com segurança no <code>.env</code>. Informe um novo token apenas se desejar substituí-lo.'
-      : 'Gere em GitHub → Settings → Developer settings → Personal access tokens marcando apenas a permissão <code>gist</code>.';
-  }
-  if (fb) {
-    fb.className = 'gist-modal-feedback oculto';
-    fb.textContent = '';
-  }
-  if (btnDesc) {
-    btnDesc.classList.toggle('oculto', !(st && st.configurado));
-  }
-  abrirModal('modal-config-gist');
-}
-
-async function salvarCredenciaisGistModal() {
-  if (!window.electronAPI || typeof window.electronAPI.gistSalvarCredenciais !== 'function') {
-    toast('IPC do GitHub Gist indisponível.', 'err');
-    return;
-  }
-  const inpToken = document.getElementById('gist-modal-token');
-  const inpId = document.getElementById('gist-modal-id');
-  const fb = document.getElementById('gist-modal-feedback');
-  const btnSalvar = document.getElementById('btn-gist-salvar');
-
-  const token = String(inpToken ? inpToken.value : '').trim();
-  const gistId = String(inpId ? inpId.value : '').trim();
-
-  if (!token && !_estadoSyncCerebroUI.configurado) {
-    if (fb) {
-      fb.className = 'gist-modal-feedback erro';
-      fb.textContent = 'Informe o Personal Access Token do GitHub (com escopo gist).';
-    }
-    return;
-  }
-
-  if (btnSalvar) {
-    btnSalvar.disabled = true;
-    btnSalvar.innerHTML = '<i class="ti ti-loader-2"></i> Validando...';
-  }
-  if (fb) {
-    fb.className = 'gist-modal-feedback';
-    fb.textContent = 'Validando token diretamente na API do GitHub...';
-  }
-
-  try {
-    const res = await window.electronAPI.gistSalvarCredenciais({ token, gistId });
-    if (!res || !res.ok) {
-      if (fb) {
-        fb.className = 'gist-modal-feedback erro';
-        fb.textContent = (res && res.erro) || 'Falha ao validar e salvar credenciais.';
-      }
-      return;
-    }
-
-    _estadoSyncCerebroUI.configurado = true;
-    _estadoSyncCerebroUI.gistId = res.gistId || null;
-    _estadoSyncCerebroUI.tokenMascarado = res.tokenMascarado || null;
-    _estadoSyncCerebroUI.status = 'conectado';
-    _estadoSyncCerebroUI.erro = null;
-    if (inpToken) inpToken.value = '';
-    atualizarUISyncCerebroGist();
-    fecharModal('modal-config-gist');
-    toast(
-      `GitHub conectado${res.usuario ? ` (@${res.usuario})` : ''}! Iniciando sincronização do Cérebro de Categorias...`,
-      'ok'
-    );
-    await sincronizarCerebroGitHub({ silencioso: false, motivo: 'config' });
-  } catch (err) {
-    if (fb) {
-      fb.className = 'gist-modal-feedback erro';
-      fb.textContent = (err && err.message) || 'Erro ao comunicar com o processo principal.';
-    }
-  } finally {
-    if (btnSalvar) {
-      btnSalvar.disabled = false;
-      btnSalvar.innerHTML = '<i class="ti ti-shield-check"></i> Validar e Salvar';
-    }
-  }
-}
-
-async function desconectarGistCerebro() {
-  if (!window.electronAPI || typeof window.electronAPI.gistRemoverCredenciais !== 'function') return;
-  clearTimeout(_timerDebounceSyncCerebro);
-  const res = await window.electronAPI.gistRemoverCredenciais();
-  if (!res || !res.ok) {
-    toast((res && res.erro) || 'Não foi possível desconectar o GitHub Gist.', 'err');
-    return;
-  }
-  _estadoSyncCerebroUI = {
-    configurado: false,
-    status: 'nao_configurado',
-    gistId: null,
-    tokenMascarado: null,
-    ultimoSync: null,
-    erro: null
-  };
-  atualizarUISyncCerebroGist();
-  fecharModal('modal-config-gist');
-  toast('GitHub Gist desconectado e credenciais removidas do arquivo .env.', 'ok');
-}
-
-async function copiarGistIdCerebro() {
-  const id = _estadoSyncCerebroUI && _estadoSyncCerebroUI.gistId;
-  if (!id) {
-    toast('Nenhum Gist ID conectado ainda.', 'info');
-    return;
-  }
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(id);
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = id;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
-    toast(`Gist ID copiado: ${id}`, 'ok');
-  } catch (e) {
-    toast(`Gist ID: ${id}`, 'info');
-  }
 }

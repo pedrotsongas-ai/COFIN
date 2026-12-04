@@ -28,8 +28,23 @@ jobs:
         run: |
           node --check main.js
           node --check preload.js
+          node --check supabase-client.js
+          node --check db.js
           node --check i18n.js
           node --check app.js
+          node --check scripts/prepare-build-config.js
+
+      - name: Prepare Supabase build config (if secrets configured)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        shell: pwsh
+        run: |
+          if ($env:SUPABASE_URL -and $env:SUPABASE_ANON_KEY) {
+            node scripts/prepare-build-config.js
+          } else {
+            Write-Host "SUPABASE_URL/SUPABASE_ANON_KEY secrets not set — building in offline-capable mode."
+          }
 
       - name: Build and publish Windows installer
         env:

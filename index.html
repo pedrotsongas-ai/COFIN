@@ -111,13 +111,16 @@
   <div class="sidebar-footer" id="sidebar-footer">
     <div class="sb-prefs-wrap" id="sb-prefs-wrap">
       <button type="button" class="sb-prefs-trigger" id="sb-prefs-trigger" onclick="alternarMenuPreferenciasSidebar(event)" aria-haspopup="menu" aria-expanded="false" title="Preferências · Salvo automaticamente no PC">
-        <span class="sb-prefs-avatar" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="sb-prefs-avatar" id="sb-prefs-avatar" aria-hidden="true">
+          <span class="sb-prefs-avatar-glyph" id="sb-prefs-avatar-glyph">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <span class="sb-invite-badge" id="sb-invite-badge" style="display:none" aria-hidden="true">0</span>
           <span class="sb-sync-dot sync-local" id="sidebar-status" title="Salvo automaticamente no PC"></span>
         </span>
         <span class="sb-prefs-meta">
-          <span class="sb-prefs-title">COFIN</span>
-          <span class="sb-prefs-sub" data-i18n="menu.preferences">Preferências</span>
+          <span class="sb-prefs-title" id="sb-prefs-title">COFIN</span>
+          <span class="sb-prefs-sub" id="sb-prefs-sub" data-i18n="auth.localModeLabel">Modo local</span>
         </span>
         <span class="sb-prefs-chevrons" aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
@@ -125,12 +128,50 @@
       </button>
 
       <div class="sb-prefs-popover" id="sb-prefs-popover" role="menu" aria-hidden="true">
-        <button type="button" class="sb-prefs-item is-disabled" role="menuitem" data-disabled="true" aria-disabled="true" data-i18n-title="menu.changePasswordSoon" title="Disponível em breve com a integração PostgreSQL" onclick="event.stopPropagation()">
+        <div class="sb-ws-section" id="sb-ws-section" style="display:none">
+          <div class="sb-ws-invites-box" id="sb-ws-invites-box" style="display:none">
+            <div class="sb-ws-header sb-ws-header-row">
+              <span data-i18n="workspaces.pendingInvites">Convites pendentes</span>
+              <span class="sb-ws-invite-count" id="sb-ws-invite-count">0</span>
+            </div>
+            <div class="sb-ws-invites-list" id="sb-ws-invites-list"></div>
+            <div class="sb-prefs-divider"></div>
+          </div>
+
+          <div class="sb-ws-header" data-i18n="workspaces.switchTitle">Trocar de workspace</div>
+          <div class="sb-ws-list" id="sb-ws-list"></div>
+
+          <div class="sb-prefs-divider"></div>
+
+          <button type="button" class="sb-prefs-item" id="btn-ws-manage" role="menuitem" onclick="abrirModalGerenciarWorkspace()">
+            <span class="sb-prefs-item-left">
+              <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span data-i18n="workspaces.manageGroup">Gerenciar grupo</span>
+            </span>
+          </button>
+
+          <button type="button" class="sb-prefs-item sb-prefs-item-accent" id="btn-ws-create" role="menuitem" onclick="abrirModalNovoWorkspace()">
+            <span class="sb-prefs-item-left">
+              <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              <span data-i18n="workspaces.newGroup">Novo grupo</span>
+            </span>
+          </button>
+
+          <div class="sb-prefs-divider"></div>
+        </div>
+
+        <button type="button" class="sb-prefs-item sb-prefs-item-accent" id="btn-prefs-entrar" role="menuitem" onclick="abrirTelaAuthPeloMenu()">
+          <span class="sb-prefs-item-left">
+            <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+            <span data-i18n="auth.signInAccount">Entrar na conta</span>
+          </span>
+        </button>
+
+        <button type="button" class="sb-prefs-item is-disabled" id="btn-prefs-alterar-senha" role="menuitem" data-disabled="true" aria-disabled="true" data-i18n-title="auth.changePasswordRequiresLogin" title="Entre na sua conta para alterar a senha" onclick="clicarAlterarSenhaMenu(event)">
           <span class="sb-prefs-item-left">
             <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
             <span data-i18n="menu.changePassword">Alterar senha</span>
           </span>
-          <span class="sb-prefs-badge-soon" data-i18n="menu.soon">Em breve</span>
         </button>
 
         <button type="button" class="sb-prefs-item" role="menuitem" onclick="abrirModalBaixarBackup()">
@@ -185,12 +226,20 @@
             </button>
           </div>
         </div>
+
+        <div class="sb-prefs-divider" id="sb-prefs-logout-divider" style="display:none"></div>
+        <button type="button" class="sb-prefs-item is-danger" id="btn-prefs-sair" role="menuitem" style="display:none" onclick="sairContaSupabase()">
+          <span class="sb-prefs-item-left">
+            <svg class="sb-prefs-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span data-i18n="auth.signOut">Sair</span>
+          </span>
+        </button>
       </div>
     </div>
 
     <button type="button" class="sidebar-versao" id="app-versao" onclick="abrirModalPatchNotes()" data-i18n-title="menu.versionTooltip" title="Ver novidades da atualização (Changelog)">
-      <span class="versao-full" id="app-versao-full">Versão v0.8.0</span>
-      <span class="versao-compact" id="app-versao-compact">v0.8.0</span>
+      <span class="versao-full" id="app-versao-full">Versão v1.0.0</span>
+      <span class="versao-compact" id="app-versao-compact">v1.0.0</span>
     </button>
   </div>
 </div>
@@ -272,6 +321,22 @@
 
     <!-- DASHBOARD -->
     <div id="page-dashboard" class="page active">
+      <div class="cloud-migration-banner" id="dash-migration-banner" style="display:none" role="region" aria-label="Migração de dados locais">
+        <div class="cloud-migration-banner-left">
+          <span class="cloud-migration-banner-icon" aria-hidden="true"><i class="ti ti-cloud-upload"></i></span>
+          <div class="cloud-migration-banner-text">
+            <div class="cloud-migration-banner-title" data-i18n="migration.bannerTitle">Histórico local encontrado neste computador</div>
+            <div class="cloud-migration-banner-desc" id="dash-migration-banner-desc">O workspace ainda não tem lançamentos. Deseja importar seus lançamentos locais para a nuvem?</div>
+          </div>
+        </div>
+        <div class="cloud-migration-banner-actions">
+          <button type="button" class="btn btn-sm" onclick="dispensarBannerMigracaoLocal()" data-i18n="migration.bannerDismiss">Agora não</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalMigracaoLocalNuvem()">
+            <i class="ti ti-cloud-upload"></i> <span data-i18n="migration.bannerAction">Importar dados locais</span>
+          </button>
+        </div>
+      </div>
+
       <div class="dash-toolbar">
         <div class="dash-toolbar-left">
           <div class="dash-period-picker" id="dash-period-picker">
@@ -309,6 +374,11 @@
           </button>
         </div>
         <div class="dash-toolbar-actions">
+          <button type="button" class="btn btn-sm dash-acertos-btn" id="btn-dash-acertos" onclick="abrirModalAcertosGrupo()" style="display:none" data-i18n-title="splits.settlementsBtnTitle" title="Ver acertos e pendências entre os membros do grupo">
+            <i class="ti ti-arrows-exchange"></i>
+            <span data-i18n="splits.settlementsBtn">Acertos</span>
+            <span class="dash-acertos-pill is-ok" id="dash-acertos-pill" data-i18n="splits.allSettledShort">Tudo acertado</span>
+          </button>
           <button type="button" class="btn btn-sm" id="btn-editar-layout-dash" onclick="alternarModoEdicaoDashboard()" data-i18n-title="dash.customizeTitle" title="Personalizar ordem e visibilidade dos widgets do dashboard">
             <i class="ti ti-layout-dashboard"></i> <span data-i18n="dash.customize">Personalizar</span>
           </button>
@@ -819,6 +889,19 @@
 
     <!-- CONFIG -->
     <div id="page-config" class="page">
+      <div class="card" id="card-migracao-supabase">
+        <div class="card-header" style="margin-bottom:.5rem;flex-wrap:wrap;gap:8px">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <i class="ti ti-cloud-upload" style="color:var(--accent);font-size:18px"></i>
+            <span data-i18n="migration.cardTitle">Migração para a Nuvem (Supabase)</span>
+            <span class="ws-pill-badge is-role" id="cfg-migracao-ws-badge" style="display:none">Pessoal</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-cfg-migrar-nuvem" onclick="abrirModalMigracaoLocalNuvem()">
+            <i class="ti ti-cloud-upload"></i> <span data-i18n="migration.importButton">Importar dados locais para este workspace</span>
+          </button>
+        </div>
+        <div class="help-text" id="cfg-migracao-hint" data-i18n="migration.cardSubtitle">Importe seu histórico salvo localmente neste computador para o workspace ativo na nuvem. Seu backup local original permanece intacto.</div>
+      </div>
       <div class="card">
         <div class="card-header" style="margin-bottom:.5rem">
           <div class="card-title">Modo Viagem (Travel Mode)</div>
@@ -895,37 +978,6 @@
           Defina regras com prioridade, tipo, conta, faixa de valor, tag e apelido de descrição (preservando sempre a descrição original do banco). Transferências, pagamentos de fatura e cofres nunca são alterados.
         </div>
         <div id="regras-autocat-lista" class="regras-autocat-lista"></div>
-      </div>
-      <!-- SINCRONIZAÇÃO DO CÉREBRO DE CATEGORIAS (GITHUB GIST PRIVADO) -->
-      <div class="card" id="card-sync-cerebro-gist">
-        <div class="card-header" style="margin-bottom:.5rem;flex-wrap:wrap;gap:8px">
-          <div class="card-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <i class="ti ti-brand-github" style="color:var(--accent);font-size:18px"></i>
-            <span>Sincronização de Categorias (GitHub Gist Privado)</span>
-            <span class="badge gist-status-badge gist-status-idle" id="gist-sync-status-badge">Não configurado</span>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn btn-sm" type="button" id="btn-gist-configurar" onclick="abrirModalConfigGist()" title="Configurar Personal Access Token no arquivo .env">
-              <i class="ti ti-key"></i> Configurar Token (.env)
-            </button>
-            <button class="btn btn-sm btn-primary" type="button" id="btn-gist-sync-agora" onclick="sincronizarCerebroGitHub({ silencioso: false, motivo: 'manual' })" title="Executar Pull, Merge e Push das categorias, regras e memória silenciosa" disabled>
-              <i class="ti ti-refresh"></i> Sincronizar Agora
-            </button>
-          </div>
-        </div>
-        <div class="help-text" style="margin-bottom:.75rem">
-          Sincronize automaticamente suas <strong>Categorias</strong>, <strong>Regras de Auto-Categorização</strong> e <strong>Memória Silenciosa</strong> entre computadores usando um Gist <strong>estritamente privado</strong> no GitHub. Seu token fica isolado apenas no arquivo <code>.env</code> local (nunca no <code>localStorage</code> nem em backups).
-        </div>
-        <div class="gist-sync-meta oculto" id="gist-sync-meta-bar">
-          <div class="gist-sync-meta-info">
-            <span class="gist-sync-meta-label"><i class="ti ti-lock" style="font-size:12px"></i> Gist Privado:</span>
-            <code class="gist-sync-id-code" id="gist-sync-id-display">—</code>
-            <span class="gist-sync-token-mask" id="gist-sync-token-display"></span>
-          </div>
-          <button type="button" class="btn btn-sm" id="btn-gist-copiar-id" onclick="copiarGistIdCerebro()" title="Copiar Gist ID para a área de transferência">
-            <i class="ti ti-copy"></i> Copiar ID
-          </button>
-        </div>
       </div>
       <!-- MOTOR DE RECEITAS INTELIGENTES (AUTO-PAYCHECK) -->
       <div class="card" id="card-receitas-fixas">
@@ -1234,7 +1286,7 @@
     <input type="hidden" id="lanc-id">
     <div class="form-row">
       <div class="fg"><label>Tipo</label>
-        <select id="lanc-tipo" onchange="popularCategoriasSelect()">
+        <select id="lanc-tipo" onchange="popularCategoriasSelect(); atualizarVisibilidadeDivisaoGrupoModal();">
           <option value="despesa">Despesa</option>
           <option value="receita">Receita</option>
         </select>
@@ -1264,7 +1316,7 @@
       </div>
     </div>
     <div class="form-row">
-      <div class="fg"><label>Valor Total <span id="lanc-valor-hint" style="font-weight:400;color:var(--text3)"></span></label><input type="text" id="lanc-valor" placeholder="R$ 0,00 ou ex: 150+45,50" oninput="maskMoedaSmart(this); atualizarDicaParcelas(); atualizarResumoSplit();" onkeydown="seEnviar(event, salvarLancamento)" title="Aceita expressões matemáticas como 150+45,50 ou (100+20)*2"></div>
+      <div class="fg"><label>Valor Total <span id="lanc-valor-hint" style="font-weight:400;color:var(--text3)"></span></label><input type="text" id="lanc-valor" placeholder="R$ 0,00 ou ex: 150+45,50" oninput="maskMoedaSmart(this); atualizarDicaParcelas(); atualizarResumoSplit(); atualizarValoresDivisaoGrupoModal();" onkeydown="seEnviar(event, salvarLancamento)" title="Aceita expressões matemáticas como 150+45,50 ou (100+20)*2"></div>
       <div class="fg" id="lanc-parcelas-wrap">
         <label>Número de parcelas</label>
         <select id="lanc-parcelas" onchange="atualizarDicaParcelas()"></select>
@@ -1280,6 +1332,40 @@
     <div class="fg" style="flex-direction:row;align-items:center;gap:8px;margin-top:.25rem">
       <input type="checkbox" id="lanc-pago" style="width:16px;height:16px;accent-color:var(--accent)" checked>
       <label for="lanc-pago" style="margin:0">Já pago / recebido</label>
+    </div>
+
+    <!-- DIVISÃO NO GRUPO (EXCLUSIVO WORKSPACE SHARED + DESPESA — FASE 4B) -->
+    <div id="lanc-grupo-split-section" class="grupo-split-box" style="display:none">
+      <div class="grupo-split-head">
+        <span class="grupo-split-title">
+          <i class="ti ti-users-group" style="color:var(--accent)"></i>
+          <span data-i18n="splits.sectionTitle">Divisão no grupo</span>
+        </span>
+        <span class="ws-pill-badge is-role" id="lanc-grupo-ws-pill">Grupo</span>
+      </div>
+
+      <div class="form-row" style="margin-bottom:.55rem;align-items:flex-end">
+        <div class="fg">
+          <label for="lanc-paid-by" data-i18n="splits.paidByLabel">Pago por</label>
+          <select id="lanc-paid-by" onchange="atualizarValoresDivisaoGrupoModal()"></select>
+        </div>
+        <div class="fg" style="justify-content:center;padding-bottom:6px">
+          <label class="switch-toggle" style="margin:0">
+            <input type="checkbox" id="lanc-grupo-dividir-chk" onchange="alternarDivisaoGrupoModal()">
+            <span class="switch-slider"></span>
+            <span data-i18n="splits.toggleLabel">Dividir esta despesa</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="lanc-grupo-split-body" style="display:none">
+        <div class="grupo-split-tabs" role="tablist">
+          <button type="button" class="grupo-split-tab active" id="btn-split-modo-igual" role="tab" aria-selected="true" onclick="definirModoDivisaoGrupo('equal')" data-i18n="splits.modeEqual">Igualitário</button>
+          <button type="button" class="grupo-split-tab" id="btn-split-modo-custom" role="tab" aria-selected="false" onclick="definirModoDivisaoGrupo('custom')" data-i18n="splits.modeCustom">Personalizado</button>
+        </div>
+        <div class="grupo-split-members" id="lanc-grupo-membros-lista"></div>
+        <div class="grupo-split-resumo" id="lanc-grupo-split-resumo"></div>
+      </div>
     </div>
     <div id="lanc-split-bill-toggle-row" class="fg" style="flex-direction:row;align-items:center;justify-content:space-between;gap:8px;margin-top:.55rem;padding-top:.55rem;border-top:1px dashed var(--border)">
       <label class="switch-toggle" style="margin:0">
@@ -2094,30 +2180,30 @@
     <div class="patch-notes-body">
       <div class="patch-notes-hero">
         <div class="patch-notes-hero-info">
-          <div class="patch-notes-edition">COFIN Enterprise Edition</div>
-          <div class="patch-date-label" id="patch-notes-date">Atualização de Dezembro de 2026</div>
+          <div class="patch-notes-edition">COFIN v1.0 — Nuvem &amp; Grupos Compartilhados</div>
+          <div class="patch-date-label" id="patch-notes-date">Lançamento de Produção · v1.0.0</div>
         </div>
-        <span class="patch-version-pill" id="patch-notes-version-badge"><i class="ti ti-rocket"></i> v0.8.0</span>
+        <span class="patch-version-pill" id="patch-notes-version-badge"><i class="ti ti-rocket"></i> v1.0.0</span>
       </div>
 
       <div class="patch-section">
-        <div class="patch-section-title">✨ Novo</div>
+        <div class="patch-section-title">✨ Novo na v1.0.0</div>
         <ul class="patch-list" id="patch-list-novo">
           <li>
-            <strong class="patch-item-title">Menu Flutuante de Preferências no Rodapé da Sidebar</strong>
-            <span class="patch-item-desc">Novo gatilho compacto no rodapé da barra lateral (com bolinha discreta de status do sync e versão clicável <code>Versão v0.8.0</code>) reunindo <strong>Alterar senha</strong> (em breve), <strong>Baixar backup</strong>, <strong>Verificar atualizações</strong>, <strong>Aparência</strong> e <strong>Idioma</strong>.</span>
+            <strong class="patch-item-title">Banco PostgreSQL em Nuvem (Supabase) + Migração Segura</strong>
+            <span class="patch-item-desc">Autenticação completa (Login, Cadastro, Alterar senha e <strong>Esqueci minha senha</strong>), persistência por workspace via <code>db.js</code> com cache local rápido, Realtime e ferramenta idempotente de importação do histórico offline sem apagar o backup original.</span>
           </li>
           <li>
-            <strong class="patch-item-title">Internacionalização em 4 Idiomas (PT-BR, EN, ES e FR)</strong>
-            <span class="patch-item-desc">Novo módulo <code>i18n.js</code> com troca instantânea de idioma sem recarregar a janela, adaptando navegação, barra superior, meses do seletor/gráficos, KPIs, widgets, filtros e modais.</span>
+            <strong class="patch-item-title">Contas e Grupos Compartilhados com Convites por E-mail</strong>
+            <span class="patch-item-desc">Alterne entre seu workspace <strong>Pessoal</strong> e grupos compartilhados (ex: <em>Casa</em>, <em>Casal</em>, <em>Viagem</em>) direto no menu do rodapé da sidebar, com envio/aceite de convites e isolamento total de dados.</span>
           </li>
           <li>
-            <strong class="patch-item-title">Backup JSON com Criptografia Local (AES-GCM) &amp; Modal de Atualizações</strong>
-            <span class="patch-item-desc">Modal dedicado <strong>Baixar backup</strong> (JSON simples ou criptografado via <code>PBKDF2</code> + <code>AES-GCM</code>) e modal <strong>Atualizações do COFIN</strong> com status da versão em execução e preferência de checagem automática.</span>
+            <strong class="patch-item-title">Divisão de Despesas e Acertos Líquidos do Grupo</strong>
+            <span class="patch-item-desc">Defina quem pagou e divida despesas em modo <strong>Igualitário</strong> (com precisão de centavos) ou <strong>Personalizado</strong>, acompanhando saldos líquidos compensados automaticamente no painel de <strong>Acertos</strong>.</span>
           </li>
           <li>
-            <strong class="patch-item-title">Ícone Oficial Squircle Escuro Multi-Resolução</strong>
-            <span class="patch-item-desc">Novo ícone mestre <code>assets/icon-squircle.svg</code> (512×512) e arquivos rasterizados <code>assets/icon.png</code> e <code>assets/icon.ico</code> (7 camadas de 16px a 256px) integrados à barra de tarefas do Windows, janela, Alt+Tab, favicon e instalador NSIS.</span>
+            <strong class="patch-item-title">9 Temas, 4 Idiomas, Dashboard de 12 Colunas e Ícone Squircle</strong>
+            <span class="patch-item-desc">Biblioteca visual de 9 temas (Claro/Escuro com contraste <code>--accent-fg</code>), internacionalização em <strong>PT-BR, EN, ES e FR</strong>, widgets redimensionáveis em grade de 12 colunas e novo ícone Squircle Escuro multi-resolução.</span>
           </li>
         </ul>
       </div>
@@ -2126,8 +2212,8 @@
         <div class="patch-section-title">🛠️ Melhorado/Corrigido</div>
         <ul class="patch-list" id="patch-list-melhorado">
           <li>
-            <strong class="patch-item-title">Auditoria &amp; Limpeza Completa de Código, CSS e Assets</strong>
-            <span class="patch-item-desc">Remoção de ~45 KB de SVGs base64 legados, funções e canais IPC obsoletos, consolidação de seletores duplicados em <code>style.css</code>, tradução dos chips de widgets ocultos no Dashboard e sincronização do <code>manifest.json</code>.</span>
+            <strong class="patch-item-title">Confirmações Customizadas &amp; Empacotamento Windows NSIS</strong>
+            <span class="patch-item-desc">Substituição definitiva de diálogos nativos <code>window.confirm()</code> pelo componente <code>cofinConfirm()</code> compatível com os 9 temas, e instalador Windows (<code>.exe</code>) com auto-update via GitHub Releases.</span>
           </li>
         </ul>
       </div>
@@ -2136,7 +2222,7 @@
         <div class="patch-section-title">🗑️ Removido</div>
         <ul class="patch-list" id="patch-list-removido">
           <li>
-            <span class="patch-item-desc">Card redundante de temas da tela Configurações (centralizado em <strong>Aparência</strong> no menu da sidebar), ícones legados antigos (<code>build/icon.ico</code>, <code>cofin-icon*.png</code>, <code>cofin-icon.svg</code>) e dependência não utilizada <code>electron-reloader</code>.</span>
+            <span class="patch-item-desc">Sincronização legada via <strong>GitHub Gist</strong> (substituída definitivamente pela camada PostgreSQL/Supabase com sincronização de categorias, regras e memória por workspace).</span>
           </li>
         </ul>
       </div>
@@ -2534,54 +2620,6 @@
   </div>
 </div>
 
-<!-- MODAL DE CONFIGURAÇÃO DO GITHUB GIST PRIVADO (.ENV) -->
-<div class="modal-bg" id="modal-config-gist" onclick="if(event.target === this) fecharModal('modal-config-gist')">
-  <div class="modal" style="max-width:480px">
-    <div class="modal-head">
-      <div>
-        <div class="modal-title" style="display:flex;align-items:center;gap:8px">
-          <i class="ti ti-brand-github" style="color:var(--accent);font-size:19px"></i>
-          <span>Configurar GitHub Gist Privado (.env)</span>
-        </div>
-        <div class="help-text">As credenciais são validadas na API do GitHub e salvas exclusivamente no arquivo <code>.env</code> local.</div>
-      </div>
-      <button type="button" class="modal-close" onclick="fecharModal('modal-config-gist')" title="Fechar">
-        <i class="ti ti-x"></i>
-      </button>
-    </div>
-
-    <div class="fg" style="margin-bottom:.85rem">
-      <label for="gist-modal-token">Personal Access Token (escopo <code>gist</code>) *</label>
-      <input type="password" id="gist-modal-token" autocomplete="off" spellcheck="false" placeholder="ghp_... ou github_pat_...">
-      <div class="help-text" id="gist-modal-token-hint" style="margin-top:4px">
-        Gere em GitHub → Settings → Developer settings → Personal access tokens marcando apenas a permissão <code>gist</code>.
-      </div>
-    </div>
-
-    <div class="fg" style="margin-bottom:.85rem">
-      <label for="gist-modal-id">Gist ID (opcional)</label>
-      <input type="text" id="gist-modal-id" autocomplete="off" spellcheck="false" placeholder="Deixe em branco para autodescoberta ou criação">
-      <div class="help-text" style="margin-top:4px">
-        Deixe em branco para criar automaticamente ou localizar o Gist do seu outro computador.
-      </div>
-    </div>
-
-    <div class="gist-modal-feedback oculto" id="gist-modal-feedback"></div>
-
-    <div class="modal-actions" style="margin-top:1rem;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-      <button type="button" class="btn btn-danger btn-sm oculto" id="btn-gist-desconectar" onclick="desconectarGistCerebro()">
-        <i class="ti ti-unlink"></i> Desconectar
-      </button>
-      <div style="display:flex;gap:8px;margin-left:auto">
-        <button type="button" class="btn" onclick="fecharModal('modal-config-gist')">Cancelar</button>
-        <button type="button" class="btn btn-primary" id="btn-gist-salvar" onclick="salvarCredenciaisGistModal()">
-          <i class="ti ti-shield-check"></i> Validar e Salvar
-        </button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- MODAL FLUTUANTE DE TEMAS (GRADE 3x3 PADRÃO SECURO) -->
 <div class="modal-bg" id="modal-temas" onclick="if(event.target === this) fecharModal('modal-temas')">
   <div class="modal tema-modal">
@@ -2650,7 +2688,7 @@
     <div class="modal-head">
       <div class="updates-modal-head-left">
         <div class="modal-title" data-i18n="updatesModal.title">Atualizações do COFIN</div>
-        <span class="updates-version-pill" id="updates-modal-version-pill">v0.8.0 • em execução</span>
+        <span class="updates-version-pill" id="updates-modal-version-pill">v1.0.0 • em execução</span>
       </div>
       <button type="button" class="modal-close" onclick="fecharModal('modal-verificar-atualizacoes')" data-i18n-title="common.close" title="Fechar" aria-label="Fechar">
         <i class="ti ti-x"></i>
@@ -2661,7 +2699,7 @@
       <span class="updates-status-icon" id="updates-modal-status-icon" aria-hidden="true">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
       </span>
-      <span class="updates-status-text" id="updates-modal-status-text">Você está na versão mais recente — v0.8.0</span>
+      <span class="updates-status-text" id="updates-modal-status-text">Você está na versão mais recente — v1.0.0</span>
     </div>
 
     <div class="updates-auto-row">
@@ -2674,6 +2712,378 @@
 
     <div class="modal-actions" style="margin-top:1.15rem;justify-content:flex-end">
       <button type="button" class="btn" onclick="fecharModal('modal-verificar-atualizacoes')" data-i18n="updatesModal.close">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL ALTERAR SENHA (SUPABASE AUTH) -->
+<div class="modal-bg" id="modal-alterar-senha" onclick="if(event.target === this) fecharModal('modal-alterar-senha')">
+  <div class="modal securo-action-modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" style="display:flex;align-items:center;gap:8px">
+          <i class="ti ti-key" style="color:var(--accent);font-size:18px"></i>
+          <span data-i18n="auth.changePasswordTitle">Alterar senha</span>
+        </div>
+        <div class="help-text" data-i18n="auth.changePasswordSubtitle">Defina uma nova senha de acesso para a sua conta COFIN.</div>
+      </div>
+      <button type="button" class="modal-close" onclick="fecharModal('modal-alterar-senha')" data-i18n-title="common.close" title="Fechar" aria-label="Fechar">
+        <i class="ti ti-x"></i>
+      </button>
+    </div>
+
+    <div class="auth-feedback" id="alterar-senha-feedback" role="alert" style="display:none"></div>
+
+    <form id="form-alterar-senha" onsubmit="submeterAlterarSenha(event)" novalidate>
+      <div class="fg" style="margin-top:.85rem">
+        <label for="alterar-senha-nova" data-i18n="auth.newPasswordLabel">Nova senha</label>
+        <input type="password" id="alterar-senha-nova" minlength="6" autocomplete="new-password" data-i18n-placeholder="auth.newPasswordPlaceholder" placeholder="Mínimo de 6 caracteres" required>
+      </div>
+      <div class="fg" style="margin-top:.7rem">
+        <label for="alterar-senha-confirmar" data-i18n="auth.confirmNewPasswordLabel">Confirmar nova senha</label>
+        <input type="password" id="alterar-senha-confirmar" minlength="6" autocomplete="new-password" data-i18n-placeholder="auth.confirmNewPasswordPlaceholder" placeholder="Repita a nova senha" required>
+      </div>
+      <div class="modal-actions" style="margin-top:1.15rem">
+        <button type="button" class="btn" onclick="fecharModal('modal-alterar-senha')" data-i18n="backupModal.cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="btn-salvar-nova-senha">
+          <i class="ti ti-check"></i> <span data-i18n="auth.saveNewPassword">Salvar nova senha</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL NOVO GRUPO / WORKSPACE COMPARTILHADO (FASE 3) -->
+<div class="modal-bg" id="modal-novo-workspace" onclick="if(event.target === this) fecharModal('modal-novo-workspace')">
+  <div class="modal securo-action-modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" style="display:flex;align-items:center;gap:8px">
+          <i class="ti ti-users-plus" style="color:var(--accent);font-size:18px"></i>
+          <span data-i18n="workspaces.newGroupTitle">Novo grupo compartilhado</span>
+        </div>
+        <div class="help-text" data-i18n="workspaces.newGroupSubtitle">Organize finanças em conjunto com família, casal ou viagem.</div>
+      </div>
+      <button type="button" class="modal-close" onclick="fecharModal('modal-novo-workspace')" data-i18n-title="common.close" title="Fechar" aria-label="Fechar">
+        <i class="ti ti-x"></i>
+      </button>
+    </div>
+
+    <div class="auth-feedback" id="novo-ws-feedback" role="alert" style="display:none;margin-top:.75rem"></div>
+
+    <form id="form-novo-workspace" onsubmit="submeterNovoWorkspace(event)" novalidate>
+      <div class="fg" style="margin-top:.85rem">
+        <label for="novo-ws-nome" data-i18n="workspaces.groupNameLabel">Nome do grupo</label>
+        <input type="text" id="novo-ws-nome" maxlength="60" data-i18n-placeholder="workspaces.groupNamePlaceholder" placeholder="Ex: Casa, Viagem, Casal" required>
+      </div>
+      <div class="fg" style="margin-top:.75rem">
+        <label for="novo-ws-email" data-i18n="workspaces.initialInviteLabel">Convidar por e-mail (opcional)</label>
+        <input type="email" id="novo-ws-email" autocomplete="off" data-i18n-placeholder="workspaces.initialInvitePlaceholder" placeholder="pessoa@exemplo.com">
+        <div class="help-text" style="margin-top:4px" data-i18n="workspaces.initialInviteHint">Você também poderá convidar mais pessoas depois em Gerenciar grupo.</div>
+      </div>
+      <div class="modal-actions" style="margin-top:1.15rem">
+        <button type="button" class="btn" onclick="fecharModal('modal-novo-workspace')" data-i18n="backupModal.cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="btn-confirmar-novo-ws">
+          <i class="ti ti-plus"></i> <span data-i18n="workspaces.createGroupBtn">Criar grupo</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL GERENCIAR GRUPO / WORKSPACE (FASE 3) -->
+<div class="modal-bg" id="modal-gerenciar-workspace" onclick="if(event.target === this) fecharModal('modal-gerenciar-workspace')">
+  <div class="modal ws-manage-modal">
+    <div class="modal-head">
+      <div class="ws-manage-head-info">
+        <div class="ws-manage-title-row">
+          <span class="ws-manage-head-icon" id="gerenciar-ws-icon" aria-hidden="true"></span>
+          <div class="modal-title" id="gerenciar-ws-titulo" data-i18n="workspaces.manageTitle">Gerenciar grupo</div>
+        </div>
+        <div class="ws-manage-badges">
+          <span class="ws-pill-badge" id="gerenciar-ws-kind-badge">Pessoal</span>
+          <span class="ws-pill-badge is-role" id="gerenciar-ws-role-badge">Dono</span>
+          <button type="button" class="btn btn-sm" id="btn-gerenciar-abrir-acertos" style="display:none;height:24px;padding:0 9px;font-size:11px" onclick="fecharModal('modal-gerenciar-workspace'); abrirModalAcertosGrupo()">
+            <i class="ti ti-arrows-exchange"></i> <span data-i18n="splits.settlementsBtn">Acertos</span>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="modal-close" onclick="fecharModal('modal-gerenciar-workspace')" data-i18n-title="common.close" title="Fechar" aria-label="Fechar">
+        <i class="ti ti-x"></i>
+      </button>
+    </div>
+
+    <div class="auth-feedback" id="gerenciar-ws-feedback" role="alert" style="display:none;margin-top:.75rem"></div>
+
+    <!-- SEÇÃO MEMBROS -->
+    <div class="ws-modal-section">
+      <div class="ws-section-header">
+        <span class="ws-section-title" data-i18n="workspaces.membersTitle">Membros</span>
+        <span class="ws-section-count" id="gerenciar-ws-members-count">0</span>
+      </div>
+      <div class="ws-members-list" id="gerenciar-ws-members-list"></div>
+      <div class="ws-leave-wrap" id="gerenciar-ws-leave-wrap" style="display:none">
+        <button type="button" class="btn btn-danger btn-sm" id="btn-ws-sair-grupo" onclick="sairDoWorkspaceAtual()">
+          <i class="ti ti-logout"></i> <span data-i18n="workspaces.leaveGroup">Sair do grupo</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- AVISO WORKSPACE PESSOAL -->
+    <div class="ws-personal-notice" id="gerenciar-ws-personal-notice" style="display:none">
+      <div class="ws-personal-notice-body">
+        <div class="ws-personal-notice-title" data-i18n="workspaces.personalNoticeTitle">Workspace individual</div>
+        <div class="ws-personal-notice-desc" data-i18n="workspaces.personalNoticeDesc">O workspace Pessoal é exclusivo da sua conta e não pode receber outros membros. Crie um grupo compartilhado para dividir finanças.</div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="fecharModal('modal-gerenciar-workspace'); abrirModalNovoWorkspace()">
+        <i class="ti ti-users-plus"></i> <span data-i18n="workspaces.createSharedShortcut">Criar grupo compartilhado</span>
+      </button>
+    </div>
+
+    <!-- SEÇÃO CONVIDAR POR E-MAIL (APENAS OWNER EM SHARED) -->
+    <div class="ws-modal-section" id="gerenciar-ws-invite-section" style="display:none">
+      <div class="ws-section-header">
+        <span class="ws-section-title" data-i18n="workspaces.inviteByEmailTitle">Convidar por e-mail</span>
+      </div>
+      <form class="ws-inline-form" id="form-ws-convidar" onsubmit="submeterConviteWorkspace(event)" novalidate>
+        <input type="email" id="gerenciar-ws-invite-email" autocomplete="off" data-i18n-placeholder="workspaces.inviteEmailPlaceholder" placeholder="pessoa@exemplo.com" required>
+        <button type="submit" class="btn btn-primary btn-sm" id="btn-ws-enviar-convite">
+          <i class="ti ti-mail-forward"></i> <span data-i18n="workspaces.sendInviteBtn">Enviar convite</span>
+        </button>
+      </form>
+
+      <div class="ws-sent-invites-wrap">
+        <div class="ws-subsection-label" data-i18n="workspaces.sentInvitesTitle">Convites pendentes enviados</div>
+        <div class="ws-sent-invites-list" id="gerenciar-ws-sent-invites-list"></div>
+      </div>
+    </div>
+
+    <!-- ZONA DE GERENCIAMENTO (APENAS OWNER EM SHARED) -->
+    <div class="ws-modal-section ws-owner-zone" id="gerenciar-ws-owner-zone" style="display:none">
+      <div class="ws-section-header">
+        <span class="ws-section-title" data-i18n="workspaces.manageZoneTitle">Configurações do grupo</span>
+      </div>
+      <form class="ws-inline-form" id="form-ws-renomear" onsubmit="submeterRenomearWorkspace(event)" novalidate>
+        <input type="text" id="gerenciar-ws-rename-input" maxlength="60" data-i18n-placeholder="workspaces.renameLabel" placeholder="Renomear grupo" required>
+        <button type="submit" class="btn btn-sm" id="btn-ws-salvar-nome">
+          <i class="ti ti-check"></i> <span data-i18n="workspaces.renameBtn">Salvar nome</span>
+        </button>
+      </form>
+      <div class="ws-danger-row">
+        <span class="help-text" data-i18n="workspaces.deleteGroupHint">Esta ação remove o grupo compartilhado e o acesso de todos os membros.</span>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-ws-excluir-grupo" onclick="excluirWorkspaceAtual()">
+          <i class="ti ti-trash"></i> <span data-i18n="workspaces.deleteGroupBtn">Excluir grupo</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL MIGRAÇÃO SEGURA DE DADOS LOCAIS PARA SUPABASE (FASE 4A) -->
+<div class="modal-bg" id="modal-migrar-nuvem" onclick="if(event.target === this) fecharModalMigracaoLocalNuvem()">
+  <div class="modal ws-manage-modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" style="display:flex;align-items:center;gap:8px">
+          <i class="ti ti-cloud-upload" style="color:var(--accent);font-size:19px"></i>
+          <span data-i18n="migration.modalTitle">Importar dados locais para a nuvem</span>
+        </div>
+        <div class="help-text" data-i18n="migration.modalSubtitle">Envio único e seguro para o workspace ativo. Itens já existentes na nuvem são preservados sem duplicação.</div>
+      </div>
+      <button type="button" class="modal-close" id="btn-migrar-fechar-x" onclick="fecharModalMigracaoLocalNuvem()" data-i18n-title="common.close" title="Fechar" aria-label="Fechar">
+        <i class="ti ti-x"></i>
+      </button>
+    </div>
+
+    <div class="auth-feedback" id="migrar-nuvem-feedback" role="alert" style="display:none;margin-top:.75rem"></div>
+
+    <div class="mig-target-row">
+      <span class="mig-target-label" data-i18n="migration.targetWorkspaceLabel">Workspace de destino</span>
+      <span class="ws-pill-badge is-role" id="migrar-nuvem-ws-nome">Pessoal</span>
+    </div>
+
+    <div class="mig-counts-grid" id="migrar-nuvem-counts">
+      <div class="mig-count-item">
+        <span class="mig-count-val" id="mig-cnt-accounts">0</span>
+        <span class="mig-count-lbl" data-i18n="migration.countsAccounts">Contas e cartões</span>
+      </div>
+      <div class="mig-count-item">
+        <span class="mig-count-val" id="mig-cnt-categories">0</span>
+        <span class="mig-count-lbl" data-i18n="migration.countsCategories">Categorias</span>
+      </div>
+      <div class="mig-count-item">
+        <span class="mig-count-val" id="mig-cnt-transactions">0</span>
+        <span class="mig-count-lbl" data-i18n="migration.countsTransactions">Lançamentos</span>
+      </div>
+      <div class="mig-count-item">
+        <span class="mig-count-val" id="mig-cnt-rules">0</span>
+        <span class="mig-count-lbl" data-i18n="migration.countsRules">Regras</span>
+      </div>
+      <div class="mig-count-item mig-count-wide">
+        <span class="mig-count-val" id="mig-cnt-memory">0</span>
+        <span class="mig-count-lbl" data-i18n="migration.countsMemory">Memórias de auto-categorização</span>
+      </div>
+    </div>
+
+    <div class="mig-safe-note">
+      <i class="ti ti-shield-check"></i>
+      <span data-i18n="migration.backupSafeNote">Seu histórico original no armazenamento local (modo offline) não será apagado nem sobrescrito.</span>
+    </div>
+
+    <div class="mig-progress-wrap" id="migrar-nuvem-progress-wrap" style="display:none">
+      <div class="mig-progress-head">
+        <span id="migrar-nuvem-step-text">Preparando...</span>
+        <span id="migrar-nuvem-pct">0%</span>
+      </div>
+      <div class="mig-progress-track">
+        <div class="mig-progress-bar" id="migrar-nuvem-progress-bar" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="modal-actions" style="margin-top:1.15rem">
+      <button type="button" class="btn" id="btn-migrar-cancelar" onclick="fecharModalMigracaoLocalNuvem()" data-i18n="backupModal.cancel">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btn-migrar-iniciar" onclick="executarMigracaoLocalParaNuvem()">
+        <i class="ti ti-cloud-upload"></i> <span data-i18n="migration.startBtn">Iniciar importação</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL ACERTO DE CONTAS DO GRUPO (FASE 4B — transaction_splits) -->
+<div class="modal-bg" id="modal-acertos-grupo" onclick="if(event.target === this) fecharModal('modal-acertos-grupo')">
+  <div class="modal acertos-modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <i class="ti ti-arrows-exchange" style="color:var(--accent);font-size:19px"></i>
+          <span data-i18n="splits.modalTitle">Acerto de Contas do Grupo</span>
+          <span class="ws-pill-badge is-role" id="acertos-ws-badge">Grupo</span>
+        </div>
+        <div class="help-text" data-i18n="splits.modalSubtitle">Saldos líquidos compensados automaticamente entre os membros.</div>
+      </div>
+      <button type="button" class="modal-close" onclick="fecharModal('modal-acertos-grupo')" data-i18n-title="common.close" title="Fechar" aria-label="Fechar">
+        <i class="ti ti-x"></i>
+      </button>
+    </div>
+
+    <div class="auth-feedback" id="acertos-feedback" role="alert" style="display:none;margin-top:.75rem"></div>
+
+    <div class="acertos-empty" id="acertos-empty-state" style="display:none">
+      <div class="acertos-empty-icon" aria-hidden="true"><i class="ti ti-circle-check"></i></div>
+      <div class="acertos-empty-title" data-i18n="splits.allSettledTitle">Tudo acertado!</div>
+      <div class="acertos-empty-desc" data-i18n="splits.allSettledDesc">Nenhuma pendência entre os membros.</div>
+    </div>
+
+    <div class="acertos-lista" id="acertos-lista"></div>
+
+    <div class="modal-actions" style="margin-top:1.1rem;justify-content:flex-end">
+      <button type="button" class="btn" onclick="fecharModal('modal-acertos-grupo')" data-i18n="updatesModal.close">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL REUTILIZÁVEL DE CONFIRMAÇÃO ASSÍNCRONA (cofinConfirm) -->
+<div class="cofin-confirm-overlay" id="modal-confirmacao-cofin" role="alertdialog" aria-modal="true" aria-labelledby="cofin-confirm-title" aria-describedby="cofin-confirm-message" aria-hidden="true">
+  <div class="cofin-confirm-card">
+    <div class="cofin-confirm-head">
+      <span class="cofin-confirm-icon is-default" id="cofin-confirm-icon" aria-hidden="true">
+        <i class="ti ti-circle-check"></i>
+      </span>
+      <div class="cofin-confirm-head-text">
+        <h3 class="cofin-confirm-title" id="cofin-confirm-title">Confirmar ação</h3>
+        <p class="cofin-confirm-message" id="cofin-confirm-message"></p>
+      </div>
+    </div>
+    <div class="cofin-confirm-actions">
+      <button type="button" class="btn" id="cofin-confirm-cancel-btn">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="cofin-confirm-ok-btn">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<!-- TELA DE AUTENTICAÇÃO (LOGIN / CRIAR CONTA — SUPABASE) -->
+<div class="auth-overlay" id="auth-screen-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-screen-title" aria-hidden="true">
+  <div class="auth-drag-strip" aria-hidden="true"></div>
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="auth-logo-wrap">
+        <svg class="squirrel-logo auth-squirrel-logo" viewBox="0 0 1635 2691" preserveAspectRatio="xMidYMid meet" role="img" aria-label="COFIN" xmlns="http://www.w3.org/2000/svg">
+          <g>
+            <path class="squirrel-body" d="M1205.391,2408.123c-0.055,-5.352 2.408,-4.745 2.354,-10.052c-0.113,-11.057 -2.9,-10.378 -2.572,-11.239c0.653,-1.714 48.401,-46.158 60.245,-97.614c29.876,-129.799 -27.11,-236.109 -114.343,-367.746c-18.32,-27.645 -14.602,-32.072 6.782,-57.477c4.651,-5.525 34.684,-41.204 46.156,-77.582c34.559,-109.581 -44.801,-165.735 -65.565,-259.81c-20.275,-91.861 -27.106,-101.922 -15.226,-135.284c43.693,-122.703 13.392,-205.698 -8.909,-262.053c-14.806,-37.414 -21.683,-57.425 -51.049,-29.908c-56.619,53.056 -82.969,95.302 -104.516,141.722c-18.176,39.158 -45.81,6.949 -122.704,-3.365c-111.636,-14.974 -192.365,15.287 -204.441,18.704c-34.698,9.815 -37.205,-5.109 -54.925,-42.899c-4.628,-9.87 -24.799,-52.887 -82.482,-108.469c-18.685,-18.005 -19.364,-28.728 -41.935,-16.058c-7.227,4.057 -42.769,84.055 -48.267,152.341c-7.223,89.703 17.022,136.476 23.847,162.838c2.478,9.573 6.248,24.134 -18.527,122.209c-22.224,87.976 -53.587,95.05 -68.85,163.641c-28.706,129.001 69.239,171.386 68.169,205.244c-0.57,18.041 -43.86,68.184 -65.02,108.664c-61.691,118.018 -80.233,178.44 -60.247,274.835c19.902,95.987 74.881,97.987 58.681,119.618c-10.918,14.579 -36.573,-10.829 -73.636,-46.087c-16.337,-15.541 -204.779,-169.486 -181.827,-429.507c2.238,-25.359 11.045,-125.12 112.564,-297.648c124.309,-211.258 43.204,-365.814 -36.641,-490.292c-93.315,-145.476 -88.794,-148.062 -96.412,-164.086c-137.643,-289.499 -52.03,-607.106 179.973,-797.671c163.862,-134.594 348.673,-161.481 357.199,-162.824c297.844,-46.906 487.788,80.541 537.336,107.613c17.612,9.623 22.234,6.352 23.377,18.273c2.159,22.525 -11.643,10.661 -55.812,9.574c-176.74,-4.352 -360.134,110.005 -364.188,317.915c-4.215,216.204 198.296,344.208 311.804,419.459c77.985,51.7 193.133,110.258 334.316,240.056c83.168,76.461 144.467,183.825 158.029,211.429c220.198,448.216 -39.549,805.048 -120.573,893.204c-85.272,92.777 -134.009,122.341 -143.22,129.425c-62.128,47.779 -61.801,48.206 -68.131,50.671c-3.36,1.309 -7.456,-1.073 -10.816,0.236Z"/>
+            <path class="squirrel-acorn squirrel-acorn-body" d="M807.386,2657.43c-45.017,30.054 -53.013,50.382 -91.599,12.388c-45.666,-44.966 -93.553,-57.141 -126.425,-105.563c-4.44,-6.54 -49.35,-72.696 -35.369,-92.267c6.105,-8.546 77.221,-16.854 68.633,-86.296c-5.055,-40.871 -41.483,-63.123 -47.046,-66.521c-26.586,-16.24 -14.335,-29.76 16.07,-36.974c156.845,-37.213 361.101,6.773 375.242,25.681c0.964,1.288 7.493,10.019 0.407,20.106c-0.304,0.433 -20.016,11.597 -32.985,32.86c-13.511,22.151 -15.316,72.888 24.829,92.23c23.549,11.346 41.06,14.737 16.739,57.9c-45.065,79.978 -67.3,98.063 -168.497,146.456Z"/>
+            <path class="squirrel-acorn squirrel-acorn-cap" d="M713.574,2038.193c35.252,-3.57 42.047,-0.026 54.606,-33.392c2.726,-7.242 24.429,-64.902 55.193,-79.43c30.537,-14.421 54.755,22.342 55.223,23.485c16.31,39.894 -51.836,47.742 -44.982,83.821c5.314,27.973 37.039,-8.74 152.349,66.845c62.049,40.673 66.331,118.798 51.182,149.176c-22.337,44.791 -52.645,15.806 -106.24,1.914c-223.731,-57.991 -358.84,-1.518 -381.284,2.246c-51.333,8.608 -50.303,-81.311 -22.504,-122.22c51.481,-75.758 182.366,-91.728 186.458,-92.443Z"/>
+            <path class="squirrel-body" d="M567.045,1509.382c4.092,5.331 22.489,19.695 29.575,71.535c13.735,100.482 -90.667,85.046 -106.21,15.568c-16.365,-73.151 29.604,-120.486 70.127,-93.199c2.466,1.66 4.043,4.436 6.509,6.096Z"/>
+            <path class="squirrel-body" d="M820.924,1708.842c5.26,2.693 11.247,3.769 16.507,6.462c20.133,10.306 19.091,42.745 -1.177,58.13c-30.756,23.346 -36.992,19.411 -41.405,40.228c-1.282,6.046 -0.119,22.763 -9.516,32.93c-0.47,0.508 -23.881,19.034 -29.268,-19.726c-5.05,-36.334 -13.982,-32.172 -43.703,-53.549c-23.339,-16.786 -38.419,-73.415 68.711,-69.193c20.033,0.789 19.692,1.796 39.851,4.719Z"/>
+            <path class="squirrel-body" d="M1058.232,1568.164c-0.318,2.728 1.298,45.508 -29.356,71.2c-29.382,24.626 -104.521,16.296 -72.316,-85.42c25.08,-79.21 92.267,-73.087 100.944,0.141c0.553,4.666 0.175,9.412 0.728,14.079Z"/>
+          </g>
+        </svg>
+      </div>
+      <div class="auth-brand-title" id="auth-screen-title">COFIN</div>
+      <div class="auth-brand-sub" data-i18n="auth.brandTagline">Acesse sua conta sincronizada ou continue no modo local.</div>
+    </div>
+
+    <div class="auth-tabs" id="auth-tabs" role="tablist">
+      <button type="button" class="auth-tab active" id="auth-tab-login" role="tab" aria-selected="true" onclick="alternarAbaAuth('login')" data-i18n="auth.tabLogin">Entrar</button>
+      <button type="button" class="auth-tab" id="auth-tab-signup" role="tab" aria-selected="false" onclick="alternarAbaAuth('signup')" data-i18n="auth.tabSignUp">Criar conta</button>
+    </div>
+
+    <div class="auth-feedback" id="auth-feedback" role="alert" style="display:none"></div>
+
+    <form id="auth-form-login" class="auth-form" onsubmit="submeterLoginSupabase(event)" novalidate>
+      <div class="fg">
+        <label for="auth-login-email" data-i18n="auth.emailLabel">E-mail</label>
+        <input type="email" id="auth-login-email" autocomplete="email" data-i18n-placeholder="auth.emailPlaceholder" placeholder="voce@exemplo.com" required>
+      </div>
+      <div class="fg">
+        <label for="auth-login-password" data-i18n="auth.passwordLabel">Senha</label>
+        <input type="password" id="auth-login-password" autocomplete="current-password" data-i18n-placeholder="auth.passwordPlaceholder" placeholder="Sua senha" required>
+        <div class="auth-forgot-row">
+          <button type="button" class="auth-forgot-link" id="auth-btn-forgot" onclick="abrirFluxoRecuperarSenha()" data-i18n="auth.forgotPassword">Esqueci minha senha</button>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary auth-submit-btn" id="auth-btn-login">
+        <span data-i18n="auth.submitLogin">Entrar</span>
+      </button>
+    </form>
+
+    <form id="auth-form-signup" class="auth-form" onsubmit="submeterCadastroSupabase(event)" style="display:none" novalidate>
+      <div class="fg">
+        <label for="auth-signup-name" data-i18n="auth.nameLabel">Nome</label>
+        <input type="text" id="auth-signup-name" autocomplete="name" data-i18n-placeholder="auth.namePlaceholder" placeholder="Seu nome" required>
+      </div>
+      <div class="fg">
+        <label for="auth-signup-email" data-i18n="auth.emailLabel">E-mail</label>
+        <input type="email" id="auth-signup-email" autocomplete="email" data-i18n-placeholder="auth.emailPlaceholder" placeholder="voce@exemplo.com" required>
+      </div>
+      <div class="fg">
+        <label for="auth-signup-password" data-i18n="auth.passwordLabel">Senha</label>
+        <input type="password" id="auth-signup-password" minlength="6" autocomplete="new-password" data-i18n-placeholder="auth.passwordMinPlaceholder" placeholder="Mínimo de 6 caracteres" required>
+      </div>
+      <div class="fg">
+        <label for="auth-signup-confirm" data-i18n="auth.confirmPasswordLabel">Confirmar senha</label>
+        <input type="password" id="auth-signup-confirm" minlength="6" autocomplete="new-password" data-i18n-placeholder="auth.confirmPasswordPlaceholder" placeholder="Repita a senha" required>
+      </div>
+      <button type="submit" class="btn btn-primary auth-submit-btn" id="auth-btn-signup">
+        <span data-i18n="auth.submitSignUp">Criar conta</span>
+      </button>
+    </form>
+
+    <form id="auth-form-reset" class="auth-form" onsubmit="submeterRecuperarSenhaSupabase(event)" style="display:none" novalidate>
+      <div class="auth-reset-sub" data-i18n="auth.resetSubtitle">Informe o e-mail cadastrado para receber as instruções de redefinição de senha.</div>
+      <div class="fg">
+        <label for="auth-reset-email" data-i18n="auth.emailLabel">E-mail</label>
+        <input type="email" id="auth-reset-email" autocomplete="email" data-i18n-placeholder="auth.emailPlaceholder" placeholder="voce@exemplo.com" required>
+      </div>
+      <button type="submit" class="btn btn-primary auth-submit-btn" id="auth-btn-reset">
+        <span data-i18n="auth.sendResetLink">Enviar link de recuperação</span>
+      </button>
+      <div class="auth-back-row">
+        <button type="button" class="auth-forgot-link" id="auth-btn-back-login" onclick="voltarParaLoginAuth()" data-i18n="auth.backToLogin">Voltar para o login</button>
+      </div>
+    </form>
+
+    <div class="auth-card-foot">
+      <button type="button" class="auth-local-link" id="auth-btn-continue-local" onclick="continuarModoLocalAuth()" data-i18n="auth.continueLocal">Continuar no modo local (offline)</button>
     </div>
   </div>
 </div>
@@ -2700,6 +3110,9 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="node_modules/@supabase/supabase-js/dist/umd/supabase.js"></script>
+<script src="supabase-client.js"></script>
+<script src="db.js"></script>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
 

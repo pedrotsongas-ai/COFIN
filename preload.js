@@ -19,11 +19,7 @@ const ALLOWED_INVOKE_CHANNELS = new Set([
   'pluggy:fetchAccounts',
   'pluggy:fetchTransactions',
   'pluggy:syncItem',
-  'gist:status',
-  'gist:salvarCredenciais',
-  'gist:removerCredenciais',
-  'gist:pull',
-  'gist:push'
+  'cofin:get-supabase-config'
 ]);
 
 const ALLOWED_SEND_CHANNELS = new Set([
@@ -99,12 +95,8 @@ const electronAPI = Object.freeze({
   buscarTransacoesPluggy: (params) => invokeAllowlisted('pluggy:fetchTransactions', params),
   sincronizarItemPluggy: (params) => invokeAllowlisted('pluggy:syncItem', params),
 
-  // Sincronização do Cérebro de Categorias (GitHub Gist Privado via .env)
-  gistStatus: () => invokeAllowlisted('gist:status'),
-  gistSalvarCredenciais: (params) => invokeAllowlisted('gist:salvarCredenciais', params),
-  gistRemoverCredenciais: () => invokeAllowlisted('gist:removerCredenciais'),
-  gistPull: () => invokeAllowlisted('gist:pull'),
-  gistPush: (payloadJson) => invokeAllowlisted('gist:push', payloadJson)
+  // Autenticação & PostgreSQL (Supabase via .env / supabase.build.json)
+  getSupabaseConfig: () => invokeAllowlisted('cofin:get-supabase-config')
 });
 
 if (process.contextIsolated) {
