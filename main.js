@@ -157,21 +157,34 @@ ipcMain.handle('cofin:get-supabase-config', () => {
 
   let url = String(process.env.SUPABASE_URL || '').trim();
   let anonKey = String(process.env.SUPABASE_ANON_KEY || '').trim();
+  let origem = (url && anonKey) ? 'env' : null;
 
-  // Prioridade 2: fallback para o arquivo injetado no empacotamento de produção
-  if (!url || !anonKey) {
+  const tentarLerArquivoSupabase = (caminho, rotuloOrigem) => {
+    if (url && anonKey) return;
     try {
-      const buildCfgPath = path.join(__dirname, 'supabase.build.json');
-      if (fs.existsSync(buildCfgPath)) {
-        const parsed = JSON.parse(fs.readFileSync(buildCfgPath, 'utf8'));
-        if (parsed && typeof parsed === 'object') {
-          if (!url && parsed.url) url = String(parsed.url).trim();
-          if (!anonKey && parsed.anonKey) anonKey = String(parsed.anonKey).trim();
+      if (!caminho || !fs.existsSync(caminho)) return;
+      const parsed = JSON.parse(fs.readFileSync(caminho, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        const u = String(parsed.url || '').trim();
+        const k = String(parsed.anonKey || '').trim();
+        if (u && k) {
+          url = u;
+          anonKey = k;
+          origem = rotuloOrigem;
         }
       }
     } catch (e) {}
+  };
+
+  // Prioridade 2: produção via extraResources (process.resourcesPath/supabase.build.json)
+  if (process.resourcesPath) {
+    tentarLerArquivoSupabase(path.join(process.resourcesPath, 'supabase.build.json'), 'resourcesPath');
   }
 
+  // Prioridade 3: fallback local (__dirname/supabase.build.json)
+  tentarLerArquivoSupabase(path.join(__dirname, 'supabase.build.json'), 'dirname');
+
+  console.log(`[Supabase] Configuração carregada (origem: ${origem || 'nenhuma'}).`);
   return { url, anonKey };
 });
 

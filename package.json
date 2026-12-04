@@ -5,6 +5,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "build": "node scripts/prepare-build-config.js && electron-builder",
     "build:win": "node scripts/prepare-build-config.js && electron-builder --win",
     "dist": "node scripts/prepare-build-config.js && electron-builder",
     "icons": "node scripts/generate-icons.js"
@@ -16,6 +17,12 @@
     "directories": {
       "output": "dist"
     },
+    "extraResources": [
+      {
+        "from": "supabase.build.json",
+        "to": "supabase.build.json"
+      }
+    ],
     "files": [
       "**/*",
       "supabase.build.json",

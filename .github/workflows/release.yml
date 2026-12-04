@@ -43,7 +43,8 @@ jobs:
           if ($env:SUPABASE_URL -and $env:SUPABASE_ANON_KEY) {
             node scripts/prepare-build-config.js
           } else {
-            Write-Host "SUPABASE_URL/SUPABASE_ANON_KEY secrets not set — building in offline-capable mode."
+            Write-Host "SUPABASE_URL/SUPABASE_ANON_KEY secrets not set — generating empty supabase.build.json for offline-capable mode."
+            '{"url":"","anonKey":""}' | Set-Content -Path "supabase.build.json" -Encoding UTF8
           }
 
       - name: Build and publish Windows installer
