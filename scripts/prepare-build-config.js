@@ -7,20 +7,27 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const ENV_PATH = path.join(ROOT_DIR, '.env');
 const OUT_PATH = path.join(ROOT_DIR, 'supabase.build.json');
 
-if (fs.existsSync(ENV_PATH)) {
-  dotenv.config({ path: ENV_PATH, override: false });
-}
+let url = String(process.env.SUPABASE_URL || '').trim();
+let anonKey = String(process.env.SUPABASE_ANON_KEY || '').trim();
+let origem = (url && anonKey) ? 'process.env' : null;
 
-const url = String(process.env.SUPABASE_URL || '').trim();
-const anonKey = String(process.env.SUPABASE_ANON_KEY || '').trim();
+if ((!url || !anonKey) && fs.existsSync(ENV_PATH)) {
+  const envParsed = dotenv.parse(fs.readFileSync(ENV_PATH, 'utf8'));
+  const usouEnvLocal = (!url && envParsed.SUPABASE_URL) || (!anonKey && envParsed.SUPABASE_ANON_KEY);
+  if (!url) url = String(envParsed.SUPABASE_URL || '').trim();
+  if (!anonKey) anonKey = String(envParsed.SUPABASE_ANON_KEY || '').trim();
+  if (usouEnvLocal) {
+    origem = origem ? 'process.env+.env' : '.env';
+  }
+}
 
 const faltando = [];
 if (!url) faltando.push('SUPABASE_URL');
 if (!anonKey) faltando.push('SUPABASE_ANON_KEY');
 
 if (faltando.length > 0) {
-  console.error(`[prepare-build-config] Erro: variáveis ausentes: ${faltando.join(', ')}.`);
-  console.error('Preencha SUPABASE_URL e SUPABASE_ANON_KEY no arquivo .env na raiz do projeto (ou nas variáveis de ambiente) antes de executar o build.');
+  console.error(`[prepare-build-config] Erro: variáveis ausentes ou vazias: ${faltando.join(', ')}.`);
+  console.error('Defina SUPABASE_URL e SUPABASE_ANON_KEY nas variáveis de ambiente (ex: Repository Secrets do GitHub Actions) ou no arquivo .env na raiz do projeto antes do build.');
   process.exit(1);
 }
 
@@ -37,5 +44,5 @@ try {
   hostSegura = new URL(url).host;
 } catch (e) {}
 
-console.log(`[prepare-build-config] supabase.build.json gerado com sucesso (host: ${hostSegura}).`);
+console.log(`[prepare-build-config] supabase.build.json gerado com sucesso (origem: ${origem || 'process.env'}, host: ${hostSegura}).`);
 console.log('[prepare-build-config] Aviso: este arquivo está listado no .gitignore e não deve ser commitado no Git.');

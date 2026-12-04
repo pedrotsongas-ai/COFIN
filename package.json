@@ -25,7 +25,6 @@
     ],
     "files": [
       "**/*",
-      "supabase.build.json",
       "assets/**/*",
       "node_modules/@supabase/**/*",
       "!dist/**",

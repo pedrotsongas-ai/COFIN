@@ -34,21 +34,32 @@ jobs:
           node --check app.js
           node --check scripts/prepare-build-config.js
 
-      - name: Prepare Supabase build config (if secrets configured)
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        shell: pwsh
-        run: |
-          if ($env:SUPABASE_URL -and $env:SUPABASE_ANON_KEY) {
-            node scripts/prepare-build-config.js
-          } else {
-            Write-Host "SUPABASE_URL/SUPABASE_ANON_KEY secrets not set — generating empty supabase.build.json for offline-capable mode."
-            '{"url":"","anonKey":""}' | Set-Content -Path "supabase.build.json" -Encoding UTF8
-          }
-
       - name: Build and publish Windows installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npx electron-builder --win --publish always
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        shell: pwsh
+        run: |
+          node scripts/prepare-build-config.js
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "Falha ao gerar supabase.build.json. Verifique se os Repository Secrets SUPABASE_URL e SUPABASE_ANON_KEY estão configurados."
+            exit 1
+          }
+          if (-not (Test-Path "supabase.build.json")) {
+            Write-Error "supabase.build.json não encontrado após prepare-build-config.js."
+            exit 1
+          }
+          $raw = Get-Content -Path "supabase.build.json" -Raw -Encoding UTF8
+          if ([string]::IsNullOrWhiteSpace($raw)) {
+            Write-Error "supabase.build.json está vazio."
+            exit 1
+          }
+          $cfg = $raw | ConvertFrom-Json
+          if ([string]::IsNullOrWhiteSpace($cfg.url) -or [string]::IsNullOrWhiteSpace($cfg.anonKey)) {
+            Write-Error "supabase.build.json gerado sem url ou anonKey válidos."
+            exit 1
+          }
+          Write-Host "supabase.build.json validado com sucesso ($((Get-Item 'supabase.build.json').Length) bytes)."
+          npx electron-builder --win --publish always

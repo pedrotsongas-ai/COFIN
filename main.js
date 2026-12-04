@@ -163,7 +163,8 @@ ipcMain.handle('cofin:get-supabase-config', () => {
     if (url && anonKey) return;
     try {
       if (!caminho || !fs.existsSync(caminho)) return;
-      const parsed = JSON.parse(fs.readFileSync(caminho, 'utf8'));
+      const conteudo = fs.readFileSync(caminho, 'utf8').replace(/^\uFEFF/, '');
+      const parsed = JSON.parse(conteudo);
       if (parsed && typeof parsed === 'object') {
         const u = String(parsed.url || '').trim();
         const k = String(parsed.anonKey || '').trim();
@@ -173,7 +174,9 @@ ipcMain.handle('cofin:get-supabase-config', () => {
           origem = rotuloOrigem;
         }
       }
-    } catch (e) {}
+    } catch (e) {
+      console.warn(`[Supabase] Falha ao ler ${rotuloOrigem}:`, e && e.message ? e.message : e);
+    }
   };
 
   // Prioridade 2: produção via extraResources (process.resourcesPath/supabase.build.json)
