@@ -9,7 +9,7 @@ jobs:
   keep-alive:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase REST API
+      - name: Ping Supabase Auth & REST API
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -19,13 +19,19 @@ jobs:
             exit 1
           fi
 
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-            "${SUPABASE_URL%/}/rest/v1/workspaces?select=id&limit=1")
+          BASE_URL="${SUPABASE_URL%/}"
 
-          echo "Supabase keep-alive HTTP status: $STATUS"
+          for ENDPOINT in "/auth/v1/health" "/rest/v1/"; do
+            BODY=$(curl -sS -w "\n%{http_code}" \
+              -H "apikey: $SUPABASE_ANON_KEY" \
+              "${BASE_URL}${ENDPOINT}")
+            STATUS=$(echo "$BODY" | tail -n1)
+            CONTENT=$(echo "$BODY" | sed '$d')
 
-          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
-            exit 1
-          fi
+            echo "Ping ${ENDPOINT} -> HTTP status: ${STATUS}"
+
+            if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+              echo "Resposta: ${CONTENT}"
+              exit 1
+            fi
+          done
