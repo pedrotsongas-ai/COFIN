@@ -9,7 +9,7 @@ jobs:
   keep-alive:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase Auth & REST API
+      - name: Ping Supabase Auth & Postgres RPC
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -21,7 +21,7 @@ jobs:
 
           BASE_URL="${SUPABASE_URL%/}"
 
-          for ENDPOINT in "/auth/v1/health" "/rest/v1/"; do
+          for ENDPOINT in "/auth/v1/health" "/rest/v1/rpc/keepalive"; do
             BODY=$(curl -sS -w "\n%{http_code}" \
               -H "apikey: $SUPABASE_ANON_KEY" \
               "${BASE_URL}${ENDPOINT}")
